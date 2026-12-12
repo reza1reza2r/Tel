@@ -44,6 +44,7 @@ const MENU = {
   test: "🔌 تست API",
   adminModels: "📚 همه مدل‌ها",
   users: "👥 مدیریت کاربران",
+  userSearch: "🔎 جستجو با شناسه",
   userBack: "↩️ بازگشت به مدیریت"
 };
 function isAdmin(ctx) { return String(ctx.from && ctx.from.id || "") === ADMIN_ID; }
@@ -75,7 +76,7 @@ function loadUsers() {
   } catch (err) { console.error("Could not load user database:", err.message); }
 }
 function userManagementKeyboard() {
-  const rows = [];
+  const rows = [[MENU.userSearch]];
   const recent = Array.from(users.values()).sort((a,b) => (b.lastSeen || 0) - (a.lastSeen || 0)).slice(0, 15);
   for (const user of recent) {
     if (user.id === ADMIN_ID) continue;
@@ -84,6 +85,26 @@ function userManagementKeyboard() {
   }
   rows.push([MENU.userBack]);
   return Markup.keyboard(rows).resize().persistent();
+}
+function userDetailKeyboard(id) {
+  const action = blocked.has(id) ? "🔓 آزاد " + id : "🚫 مسدود " + id;
+  return Markup.keyboard([[action], [MENU.userSearch], [MENU.userBack]]).resize().persistent();
+}
+async function showUserDetail(ctx, target) {
+  if (!isAdmin(ctx)) return ctx.reply("اجازه دسترسی ندارید.", mainKeyboard(ctx));
+  const u = users.get(target);
+  if (!u) {
+    return ctx.reply("🔎 کاربر با شناسه " + target + " در اطلاعات ثبت‌شده ربات پیدا نشد.\nمی‌توانی با دکمه زیر او را مسدود یا در صورت نیاز آزاد کنی.\nتوجه: نام و مشخصات فقط پس از تعامل کاربر با ربات قابل نمایش است.", userDetailKeyboard(target));
+  }
+  const name = [u.firstName, u.lastName].filter(Boolean).join(" ") || "بدون نام";
+  const username = u.username ? "\\nنام کاربری: @" + u.username : "";
+  const firstSeen = u.firstSeen ? new Date(u.firstSeen).toLocaleString("fa-IR") : "نامشخص";
+  const lastSeen = u.lastSeen ? new Date(u.lastSeen).toLocaleString("fa-IR") : "نامشخص";
+  const status = blocked.has(target) ? "🚫 مسدود" : "✅ فعال";
+  const info = "👤 اطلاعات کاربر\\n\\nنام: " + name + username + "\\nشناسه: " + target +
+    "\\nوضعیت: " + status + "\\nتعداد تعامل: " + (u.messages || 0) +
+    "\\nاولین مشاهده: " + firstSeen + "\\nآخرین مشاهده: " + lastSeen;
+  return ctx.reply(info, userDetailKeyboard(target));
 }
 async function showUsers(ctx) {
   if (!isAdmin(ctx)) return ctx.reply("اجازه دسترسی ندارید.", mainKeyboard(ctx));
@@ -214,13 +235,23 @@ async function handleText(ctx, text) {
     return ctx.reply("⚙️ پنل مدیریت", adminKeyboard());
   }
   if (text === MENU.users) return showUsers(ctx);
+  if (text === MENU.userSearch) {
+    if (!isAdmin(ctx)) return ctx.reply("اجازه دسترسی ندارید.", mainKeyboard(ctx));
+    userStates.set(id, { mode: "find-user" });
+    return ctx.reply("🔎 شناسه عددی تلگرام کاربر را ارسال کن:", Markup.keyboard([[MENU.userBack]]).resize().persistent());
+  }
+  const currentState = userStates.get(id);
+  if (currentState && currentState.mode === "find-user") {
+    if (!/^\\d{5,20}$/.test(text.trim())) return ctx.reply("شناسه معتبر نیست. لطفاً فقط عدد شناسه تلگرام را بفرست یا بازگشت را بزن.");
+    userStates.delete(id);
+    return showUserDetail(ctx, text.trim());
+  }
   const blockMatch = text.match(/^🚫 مسدود (\d+)$/);
   const unblockMatch = text.match(/^🔓 آزاد (\d+)$/);
   if (blockMatch || unblockMatch) {
     if (!isAdmin(ctx)) return ctx.reply("اجازه دسترسی ندارید.", mainKeyboard(ctx));
     const target = (blockMatch || unblockMatch)[1];
     if (target === ADMIN_ID) return ctx.reply("امکان مسدود کردن مدیر اصلی وجود ندارد.", userManagementKeyboard());
-    if (!users.has(target)) return ctx.reply("این کاربر در فهرست ثبت‌شده‌ها نیست.", userManagementKeyboard());
     if (blockMatch) blocked.add(target); else blocked.delete(target);
     saveUsers();
     const u = users.get(target);
@@ -364,6 +395,12 @@ bot.command("test", async ctx => {
   await runApiTest(ctx);
 });
 bot.command("users", async ctx => showUsers(ctx));
+bot.command("user", async ctx => {
+  if (!isAdmin(ctx)) return ctx.reply("اجازه دسترسی ندارید.", mainKeyboard(ctx));
+  const target = (ctx.message.text.split(/\\s+/)[1] || "").trim();
+  if (!/^\\d{5,20}$/.test(target)) return ctx.reply("روش استفاده: /user USER_ID", adminKeyboard());
+  return showUserDetail(ctx, target);
+});
 bot.command("block", async ctx => {
   if (!isAdmin(ctx)) return ctx.reply("اجازه دسترسی ندارید.");
   const target = (ctx.message.text.split(/\s+/)[1] || "").trim();
