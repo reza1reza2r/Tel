@@ -128,17 +128,25 @@ function getHistory(id) {
   if (!conversations.has(id)) conversations.set(id, []);
   return conversations.get(id);
 }
+function menuButton(text, action, style = "primary") {
+  return { text, callback_data: "menu:" + action, style };
+}
 function mainKeyboard(ctx) {
   const rows = [
-    [MENU.chat, MENU.image],
-    [MENU.models, MENU.fresh],
-    [MENU.stats, MENU.help]
+    [menuButton(MENU.chat, "chat", "success"), menuButton(MENU.image, "image", "primary")],
+    [menuButton(MENU.models, "models", "primary"), menuButton(MENU.fresh, "fresh", "danger")],
+    [menuButton(MENU.stats, "stats", "primary"), menuButton(MENU.help, "help", "primary")]
   ];
-  if (isAdmin(ctx)) rows.push([MENU.admin]);
-  return Markup.keyboard(rows).resize().persistent();
+  if (isAdmin(ctx)) rows.push([menuButton(MENU.admin, "admin", "primary")]);
+  return Markup.inlineKeyboard(rows);
 }
 function adminKeyboard() {
-  return Markup.keyboard([[MENU.users], [MENU.stats, MENU.test], [MENU.adminModels], [MENU.back]]).resize().persistent();
+  return Markup.inlineKeyboard([
+    [menuButton(MENU.users, "users", "primary")],
+    [menuButton(MENU.stats, "stats", "primary"), menuButton(MENU.test, "test", "success")],
+    [menuButton(MENU.adminModels, "adminModels", "primary")],
+    [menuButton(MENU.back, "back", "danger")]
+  ]);
 }
 function modelKeyboard(page) {
   const start = page * MODEL_PAGE_SIZE;
@@ -378,6 +386,16 @@ bot.use(async (ctx, next) => {
 bot.start(async ctx => {
   userStates.delete(String(ctx.from.id));
   await ctx.reply("سلام! 👋\nبه دستیار هوش مصنوعی خوش آمدی.\nاز منوی پایین استفاده کن یا پیام خود را بنویس.", mainKeyboard(ctx));
+});
+bot.action(/^menu:(chat|image|models|fresh|stats|help|admin|users|test|adminModels|back)$/, async ctx => {
+  await ctx.answerCbQuery();
+  const action = ctx.match[1];
+  const labels = {
+    chat: MENU.chat, image: MENU.image, models: MENU.models, fresh: MENU.fresh,
+    stats: MENU.stats, help: MENU.help, admin: MENU.admin, users: MENU.users,
+    test: MENU.test, adminModels: MENU.adminModels, back: MENU.back
+  };
+  return handleText(ctx, labels[action]);
 });
 bot.help(ctx => ctx.reply("پیام متنی بفرست، عکس ارسال کن یا از منوی پایین استفاده کن.", mainKeyboard(ctx)));
 bot.command("id", ctx => ctx.reply("Telegram ID: " + ctx.from.id, mainKeyboard(ctx)));
