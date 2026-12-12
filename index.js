@@ -101,9 +101,9 @@ async function showUserDetail(ctx, target) {
   const firstSeen = u.firstSeen ? new Date(u.firstSeen).toLocaleString("fa-IR") : "نامشخص";
   const lastSeen = u.lastSeen ? new Date(u.lastSeen).toLocaleString("fa-IR") : "نامشخص";
   const status = blocked.has(target) ? "🚫 مسدود" : "✅ فعال";
-  const info = "👤 اطلاعات کاربر\\n\\nنام: " + name + username + "\\nشناسه: " + target +
-    "\\nوضعیت: " + status + "\\nتعداد تعامل: " + (u.messages || 0) +
-    "\\nاولین مشاهده: " + firstSeen + "\\nآخرین مشاهده: " + lastSeen;
+  const info = "👤 اطلاعات کاربر\n\nنام: " + name + username + "\nشناسه: " + target +
+    "\nوضعیت: " + status + "\nتعداد تعامل: " + (u.messages || 0) +
+    "\nاولین مشاهده: " + firstSeen + "\nآخرین مشاهده: " + lastSeen;
   return ctx.reply(info, userDetailKeyboard(target));
 }
 async function showUsers(ctx) {
