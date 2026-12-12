@@ -80,14 +80,14 @@ function userManagementKeyboard() {
   const recent = Array.from(users.values()).sort((a,b) => (b.lastSeen || 0) - (a.lastSeen || 0)).slice(0, 15);
   for (const user of recent) {
     if (user.id === ADMIN_ID) continue;
-    const label = blocked.has(user.id) ? "🔓 آزاد " + user.id : "🚫 مسدود " + user.id;
+    const label = blocked.has(user.id) ? "🟢 آزاد " + user.id : "🔴 مسدود " + user.id;
     rows.push([label]);
   }
   rows.push([MENU.userBack]);
   return Markup.keyboard(rows).resize().persistent();
 }
 function userDetailKeyboard(id) {
-  const action = blocked.has(id) ? "🔓 آزاد " + id : "🚫 مسدود " + id;
+  const action = blocked.has(id) ? "🟢 آزاد " + id : "🔴 مسدود " + id;
   return Markup.keyboard([[action], [MENU.userSearch], [MENU.userBack]]).resize().persistent();
 }
 async function showUserDetail(ctx, target) {
@@ -100,7 +100,7 @@ async function showUserDetail(ctx, target) {
   const username = u.username ? "\nنام کاربری: @" + u.username : "";
   const firstSeen = u.firstSeen ? new Date(u.firstSeen).toLocaleString("fa-IR") : "نامشخص";
   const lastSeen = u.lastSeen ? new Date(u.lastSeen).toLocaleString("fa-IR") : "نامشخص";
-  const status = blocked.has(target) ? "🚫 مسدود" : "✅ فعال";
+  const status = blocked.has(target) ? "🔴 مسدود" : "✅ فعال";
   const info = "👤 اطلاعات کاربر\n\nنام: " + name + username + "\nشناسه: " + target +
     "\nوضعیت: " + status + "\nتعداد تعامل: " + (u.messages || 0) +
     "\nاولین مشاهده: " + firstSeen + "\nآخرین مشاهده: " + lastSeen;
@@ -113,7 +113,7 @@ async function showUsers(ctx) {
   const lines = recent.map((u, i) => {
     const name = [u.firstName, u.lastName].filter(Boolean).join(" ") || "بدون نام";
     const username = u.username ? " @" + u.username : "";
-    const status = blocked.has(u.id) ? "🚫 مسدود" : "✅ فعال";
+    const status = blocked.has(u.id) ? "🔴 مسدود" : "✅ فعال";
     return (i + 1) + ") " + name + username + "\n🆔 " + u.id + " | " + status + " | پیام/تعامل: " + (u.messages || 0);
   });
   const note = users.size > recent.length ? "\n\nنمایش ۱۵ کاربر آخر از مجموع " + users.size + " کاربر." : "\n\nتعداد کل کاربران: " + users.size;
@@ -246,8 +246,8 @@ async function handleText(ctx, text) {
     userStates.delete(id);
     return showUserDetail(ctx, text.trim());
   }
-  const blockMatch = text.match(/^🚫 مسدود (\d+)$/);
-  const unblockMatch = text.match(/^🔓 آزاد (\d+)$/);
+  const blockMatch = text.match(/^🔴 مسدود (\d+)$/);
+  const unblockMatch = text.match(/^🟢 آزاد (\d+)$/);
   if (blockMatch || unblockMatch) {
     if (!isAdmin(ctx)) return ctx.reply("اجازه دسترسی ندارید.", mainKeyboard(ctx));
     const target = (blockMatch || unblockMatch)[1];
