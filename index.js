@@ -26,19 +26,19 @@ let lastModelFetch = 0;
 const MODEL_PAGE_SIZE = 12;
 
 const MENU = {
-  chat: "💬 گفت‌وگو",
-  image: "🖼 تحلیل تصویر",
-  models: "🧠 انتخاب مدل",
-  fresh: "🆕 گفت‌وگوی جدید",
+  chat: "💬 چت",
+  image: "🖼 تحلیل عکس",
+  models: "🧠 مدل‌ها",
+  fresh: "✨ چت جدید",
   stats: "📊 آمار",
-  help: "ℹ️ راهنما",
-  admin: "🛠 پنل مدیریت",
-  back: "🏠 منوی اصلی",
-  prev: "⬅️ مدل‌های قبلی",
-  next: "مدل‌های بعدی ➡️",
-  refresh: "🔄 تازه‌سازی مدل‌ها",
-  test: "🔌 تست اتصال API",
-  adminModels: "📚 فهرست مدل‌ها"
+  help: "❔ راهنما",
+  admin: "⚙️ مدیریت",
+  back: "↩️ بازگشت به منو",
+  prev: "◀️ قبلی",
+  next: "بعدی ▶️",
+  refresh: "🔄 بروزرسانی مدل‌ها",
+  test: "🔌 تست API",
+  adminModels: "📚 همه مدل‌ها"
 };
 function isAdmin(ctx) { return String(ctx.from && ctx.from.id || "") === ADMIN_ID; }
 function getModel(id) { return userModels.get(String(id)) || DEFAULT_MODEL; }
