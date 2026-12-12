@@ -19,7 +19,7 @@ const API_KEY = process.env.FREEMODEL_API_KEY.trim();
 const DEFAULT_MODEL = process.env.FREEMODEL_MODEL || "deepseek-v4.1-flash-1017";
 const MAX_HISTORY = Math.max(4, Number(process.env.MAX_HISTORY_MESSAGES || 20));
 const MAX_OUTPUT_TOKENS = Math.max(100, Number(process.env.MAX_OUTPUT_TOKENS || 1200));
-const SYSTEM_PROMPT = process.env.SYSTEM_PROMPT || "You are a helpful AI assistant. Reply in the same language as the user. When an image is provided, analyze only what is visible.";
+const SYSTEM_PROMPT = process.env.SYSTEM_PROMPT || "You are a helpful AI assistant. Reply in the same language as the user. When an image is provided, analyze only what is visible. This Telegram bot can create PDF files from your answers; do not claim that file creation or attachments are unavailable. If the user asks for a PDF, provide the requested content clearly so the bot can export it as a PDF.";
 const bot = new Telegraf(process.env.BOT_TOKEN);
 
 const conversations = new Map();
@@ -185,7 +185,7 @@ async function apiRequest(path, options) {
     ...(options || {}),
     headers: { Authorization: "Bearer " + API_KEY, "Content-Type": "application/json",
       Accept: "application/json", ...((options && options.headers) || {}) },
-    signal: AbortSignal.timeout(120000)
+    signal: AbortSignal.timeout(300000)
   });
   const raw = await response.text();
   let data;
@@ -218,6 +218,9 @@ async function askModel(messages, model) {
   return "پاسخی از مدل دریافت نشد.";
 }
 function errorText(err) {
+  if (err && (err.name === "AbortError" || err.name === "TimeoutError" || /aborted|timeout/i.test(err.message || ""))) {
+    return "زمان پاسخ‌گویی سرویس هوش مصنوعی بیش از حد طول کشید. مهلت انتظار را افزایش دادم؛ لطفاً دوباره تلاش کن.";
+  }
   let s = "HTTP: " + (err.status || "نامشخص") + "\nپیام: " + (err.message || "خطای نامشخص");
   if (err.status === 401) s += "\nکلید FreeModel را بررسی کن.";
   if (err.status === 402) s += "\nاعتبار حساب FreeModel را بررسی کن.";
@@ -348,6 +351,10 @@ async function handleText(ctx, text) {
     history.push({ role: "assistant", content: answer });
     while (history.length > MAX_HISTORY) history.shift();
     await replyLong(ctx, answer);
+    if (/\bpdf\b|پی.?دی.?اف|فایل\s*(کن|بده|بساز|آماده)|به\s*صورت\s*فایل/i.test(text)) {
+      const pdf = await createPdf(answer, "پاسخ دستیار هوش مصنوعی");
+      await ctx.replyWithDocument({ source: pdf, filename: "AI-Answer.pdf" }, { caption: "📄 فایل PDF پاسخ شما" });
+    }
   } catch (err) {
     history.pop();
     console.error("FreeModel chat error:", errorText(err));
