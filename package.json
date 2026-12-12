@@ -1,8 +1,8 @@
 {
-  "name": "claude-telegram-bot",
-  "version": "1.0.0",
+  "name": "freemodel-telegram-bot",
+  "version": "1.1.0",
   "private": true,
-  "description": "A Telegram chatbot powered by the Anthropic Claude API",
+  "description": "Telegram chatbot using the FreeModel OpenAI-compatible API",
   "main": "index.js",
   "scripts": {
     "start": "node index.js"
@@ -11,8 +11,8 @@
     "node": ">=20"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^0.39.0",
     "dotenv": "^16.4.7",
+    "openai": "^4.77.0",
     "telegraf": "^4.16.3"
   }
 }

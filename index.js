@@ -1,9 +1,9 @@
 require("dotenv").config();
 
 const { Telegraf } = require("telegraf");
-const Anthropic = require("@anthropic-ai/sdk");
+const OpenAI = require("openai");
 
-const required = ["BOT_TOKEN", "ANTHROPIC_API_KEY"];
+const required = ["BOT_TOKEN", "FREEMODEL_API_KEY"];
 for (const key of required) {
   if (!process.env[key]) {
     console.error(`Missing environment variable: ${key}`);
@@ -12,9 +12,13 @@ for (const key of required) {
 }
 
 const bot = new Telegraf(process.env.BOT_TOKEN);
-const claude = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
-const MODEL = process.env.CLAUDE_MODEL || "claude-sonnet-4-5";
+const fm = new OpenAI({
+  baseURL: process.env.FREEMODEL_BASE_URL || "https://freemodel.in/v1",
+  apiKey: process.env.FREEMODEL_API_KEY
+});
+
+const MODEL = process.env.FREEMODEL_MODEL || "deepseek-v4.1-flash-1017";
 const ADMIN_ID = process.env.ADMIN_ID ? Number(process.env.ADMIN_ID) : null;
 const MAX_HISTORY_MESSAGES = Math.max(
   2,
@@ -57,16 +61,17 @@ async function replyLong(ctx, text) {
 bot.start(async (ctx) => {
   const name = ctx.from.first_name || "دوست من";
   await ctx.reply(
-    `سلام ${name}! 👋\nمن دستیار هوشمند مبتنی بر Claude هستم.\n\nپیامت رو بفرست تا پاسخ بدم.\n\nدستورها:\n/new - شروع گفتگوی جدید\n/help - راهنما`
+    `سلام ${name}! 👋\nمن دستیار هوشمند هستم.\n\nپیامت رو بفرست تا پاسخ بدم.\n\nدستورها:\n/new - شروع گفتگوی جدید\n/help - راهنما`
   );
 });
 
 bot.command("help", async (ctx) => {
   await ctx.reply(
     "راهنمای ربات 🤖\n\n" +
-    "هر پیام متنی بفرستی برای Claude ارسال می‌شود.\n" +
+    "هر پیام متنی بفرستی برای هوش مصنوعی ارسال می‌شود.\n" +
     "/new - پاک کردن تاریخچه گفتگوی فعلی\n" +
-    "/help - نمایش راهنما"
+    "/help - نمایش راهنما\n" +
+    "/id - نمایش شناسه عددی تلگرام"
   );
 });
 
@@ -116,55 +121,61 @@ bot.on("text", async (ctx) => {
     return ctx.reply("دسترسی شما به ربات محدود شده است.");
   }
 
-  const history = conversations.get(userId) || [];
-  history.push({ role: "user", content: question });
+  const previousHistory = conversations.get(userId) || [];
+  const requestHistory = [
+    ...previousHistory,
+    { role: "user", content: question }
+  ];
 
-  // Keep the most recent messages and ensure the first role is user.
-  let messages = history.slice(-MAX_HISTORY_MESSAGES);
+  // Keep the latest messages and ensure the first message is from the user.
+  let messages = requestHistory.slice(-MAX_HISTORY_MESSAGES);
   while (messages.length && messages[0].role !== "user") messages.shift();
 
   try {
     await ctx.sendChatAction("typing");
 
-    const result = await claude.messages.create({
+    const result = await fm.chat.completions.create({
       model: MODEL,
-      max_tokens: MAX_OUTPUT_TOKENS,
-      system: SYSTEM_PROMPT,
-      messages
+      messages: [
+        { role: "system", content: SYSTEM_PROMPT },
+        ...messages
+      ],
+      max_tokens: MAX_OUTPUT_TOKENS
     });
 
-    const answer = result.content
-      .filter((block) => block.type === "text")
-      .map((block) => block.text)
-      .join("\n")
-      .trim();
+    const answer = result.choices?.[0]?.message?.content;
+    const textAnswer = typeof answer === "string"
+      ? answer.trim()
+      : Array.isArray(answer)
+        ? answer.map(part => part.text || "").join("\n").trim()
+        : "";
 
-    if (!answer) {
-      throw new Error("Claude returned an empty text response.");
+    if (!textAnswer) {
+      throw new Error("API returned an empty or unsupported response.");
     }
 
     conversations.set(userId, [
       ...messages,
-      { role: "assistant", content: answer }
+      { role: "assistant", content: textAnswer }
     ].slice(-MAX_HISTORY_MESSAGES));
 
-    await replyLong(ctx, answer);
+    await replyLong(ctx, textAnswer);
   } catch (error) {
-    // Roll back the unsaved user message so a failed request does not
-    // leave the conversation history in an invalid user/user sequence.
-    console.error("Request failed:", error?.status || "", error?.message || error);
-    const previous = conversations.get(userId) || [];
-    if (previous.length) {
-      // Existing history remains unchanged.
-    }
+    console.error("FreeModel request failed:", {
+      status: error?.status,
+      code: error?.code,
+      message: error?.message
+    });
 
-    let message = "هنگام ارتباط با هوش مصنوعی خطایی رخ داد. کمی بعد دوباره تلاش کن.";
+    let message = "هنگام ارتباط با سرویس هوش مصنوعی خطایی رخ داد. کمی بعد دوباره تلاش کن.";
     if (error?.status === 401) {
-      message = "کلید Claude API معتبر نیست. تنظیم ANTHROPIC_API_KEY را بررسی کن.";
+      message = "کلید FreeModel معتبر نیست. مقدار FREEMODEL_API_KEY را بررسی کن.";
+    } else if (error?.status === 403) {
+      message = "دسترسی به API رد شد. وضعیت حساب و مجوز کلید FreeModel را بررسی کن.";
     } else if (error?.status === 429) {
       message = "محدودیت درخواست یا اعتبار API به پایان رسیده است. بعداً دوباره تلاش کن.";
     } else if (error?.status === 400) {
-      message = "درخواست به Claude نامعتبر بود. نام مدل و تنظیمات API را بررسی کن.";
+      message = "درخواست نامعتبر بود. نام مدل یا قالب پیام‌ها را بررسی کن.";
     }
     await ctx.reply(message);
   }
@@ -175,7 +186,7 @@ bot.catch((error) => {
 });
 
 bot.launch()
-  .then(() => console.log(`Claude Telegram bot is running. Model: ${MODEL}`))
+  .then(() => console.log(`Telegram bot is running. Provider: FreeModel; Model: ${MODEL}`))
   .catch((error) => {
     console.error("Bot startup failed:", error);
     process.exit(1);

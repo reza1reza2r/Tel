@@ -1,6 +1,6 @@
-# Claude Telegram Bot (Node.js)
+# FreeModel Telegram Bot (Node.js)
 
-ربات تلگرام هوش مصنوعی با استفاده از Claude API و Node.js.
+ربات تلگرام هوش مصنوعی با API سازگار با OpenAI سرویس FreeModel.
 
 ## فایل‌ها
 - `index.js`: کد اصلی ربات
@@ -8,15 +8,17 @@
 - `.env.example`: نمونه متغیرهای محیطی
 
 ## راه‌اندازی در Wispbyte
-1. فایل‌های پروژه را آپلود یا مخزن ZIP را استخراج کنید.
-2. در تنظیمات سرویس، Runtime را روی Node.js 20 یا جدیدتر قرار دهید.
-3. Build Command را `npm install` و Start Command را `npm start` بگذارید.
-4. متغیرهای محیطی را در بخش Environment Variables پنل Wispbyte وارد کنید:
-   - `BOT_TOKEN`: توکن ربات از BotFather
-   - `ANTHROPIC_API_KEY`: کلید Claude API
-   - `CLAUDE_MODEL`: شناسه مدلی که در حساب Anthropic شما فعال است
+1. ZIP را استخراج و فایل‌ها را در پروژه Node.js آپلود کنید.
+2. Runtime را روی Node.js 20 یا جدیدتر قرار دهید.
+3. Build Command: `npm install`
+4. Start Command: `npm start`
+5. در Environment Variables این مقادیر را اضافه کنید:
+   - `BOT_TOKEN`: توکن ربات تلگرام از BotFather
+   - `FREEMODEL_API_KEY`: کلید API سرویس FreeModel
+   - `FREEMODEL_BASE_URL`: `https://freemodel.in/v1`
+   - `FREEMODEL_MODEL`: `deepseek-v4.1-flash-1017`
    - `ADMIN_ID`: شناسه عددی تلگرام مدیر (اختیاری)
-5. سرویس را Start/Restart کنید و در تلگرام به ربات `/start` بفرستید.
+6. سرویس را Start/Restart کنید و در تلگرام `/start` بفرستید.
 
 ## دستورهای تلگرام
 - `/start` شروع
@@ -27,10 +29,8 @@
 - `/block USER_ID` مسدود کردن کاربر (فقط مدیر)
 - `/unblock USER_ID` رفع مسدودی (فقط مدیر)
 
-## نکات مهم
-- فایل `.env` واقعی را در GitHub عمومی آپلود نکنید.
-- هیچ‌وقت توکن ربات یا کلید API را در چت یا کد عمومی قرار ندهید.
-- تاریخچه این نسخه فقط در RAM نگهداری می‌شود؛ با Restart شدن سرویس پاک می‌شود.
-- لیست کاربران مسدودشده نیز فقط تا زمان Restart در RAM می‌ماند.
-- هزینه Claude API جدا از هزینه میزبانی است و بر اساس مصرف حساب Anthropic محاسبه می‌شود.
-- اگر مدل پیش‌فرض در حساب شما در دسترس نبود، `CLAUDE_MODEL` را به یک شناسه مدل فعال در مستندات رسمی Anthropic تغییر دهید.
+## نکات
+- فایل `.env` واقعی یا کلید API را در GitHub عمومی آپلود نکنید.
+- در Wispbyte کلیدها را به صورت Environment Variables خصوصی وارد کنید.
+- تاریخچه گفتگو و فهرست مسدودها فقط در RAM نگهداری می‌شوند و با Restart پاک می‌شوند.
+- این پروژه از FreeModel و مدل تعیین‌شده در تنظیمات استفاده می‌کند؛ در صورت تغییر نام مدل، مقدار `FREEMODEL_MODEL` را اصلاح کنید.
