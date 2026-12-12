@@ -133,20 +133,20 @@ function menuButton(text, action, style = "primary") {
 }
 function mainKeyboard(ctx) {
   const rows = [
-    [menuButton(MENU.chat, "chat", "success"), menuButton(MENU.image, "image", "primary")],
-    [menuButton(MENU.models, "models", "primary"), menuButton(MENU.fresh, "fresh", "danger")],
-    [menuButton(MENU.stats, "stats", "primary"), menuButton(MENU.help, "help", "primary")]
+    [MENU.chat, MENU.image],
+    [MENU.models, MENU.fresh],
+    [MENU.stats, MENU.help]
   ];
-  if (isAdmin(ctx)) rows.push([menuButton(MENU.admin, "admin", "primary")]);
-  return Markup.inlineKeyboard(rows);
+  if (isAdmin(ctx)) rows.push([MENU.admin]);
+  return Markup.keyboard(rows).resize().persistent();
 }
 function adminKeyboard() {
-  return Markup.inlineKeyboard([
-    [menuButton(MENU.users, "users", "primary")],
-    [menuButton(MENU.stats, "stats", "primary"), menuButton(MENU.test, "test", "success")],
-    [menuButton(MENU.adminModels, "adminModels", "primary")],
-    [menuButton(MENU.back, "back", "danger")]
-  ]);
+  return Markup.keyboard([
+    [MENU.users],
+    [MENU.stats, MENU.test],
+    [MENU.adminModels],
+    [MENU.back]
+  ]).resize().persistent();
 }
 function modelKeyboard(page) {
   const start = page * MODEL_PAGE_SIZE;
