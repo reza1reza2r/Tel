@@ -2,6 +2,9 @@ require("dotenv").config();
 const fs = require("fs");
 const path = require("path");
 const { Telegraf, Markup } = require("telegraf");
+const PDFDocument = require("pdfkit");
+const pdfParse = require("pdf-parse");
+const mammoth = require("mammoth");
 
 const required = ["BOT_TOKEN", "FREEMODEL_API_KEY"];
 for (const name of required) {
@@ -24,6 +27,8 @@ const userModels = new Map();
 const blocked = new Set();
 const userStates = new Map();
 const users = new Map();
+const lastAnswers = new Map();
+const MAX_DOCUMENT_BYTES = 15 * 1024 * 1024;
 const USER_STORE = path.join(__dirname, "data", "users.json");
 let modelList = [];
 let lastModelFetch = 0;
@@ -45,7 +50,8 @@ const MENU = {
   adminModels: "📚 همه مدل‌ها",
   users: "👥 مدیریت کاربران",
   userSearch: "🔎 جستجو با شناسه",
-  userBack: "↩️ بازگشت به مدیریت"
+  userBack: "↩️ بازگشت به مدیریت",
+  exportPdf: "📄 دریافت پاسخ به صورت PDF"
 };
 function isAdmin(ctx) { return String(ctx.from && ctx.from.id || "") === ADMIN_ID; }
 function rememberUser(from) {
@@ -135,7 +141,8 @@ function mainKeyboard(ctx) {
   const rows = [
     [MENU.chat, MENU.image],
     [MENU.models, MENU.fresh],
-    [MENU.stats, MENU.help]
+    [MENU.stats, MENU.help],
+    [MENU.exportPdf]
   ];
   if (isAdmin(ctx)) rows.push([MENU.admin]);
   return Markup.keyboard(rows).resize().persistent();
@@ -219,6 +226,7 @@ function errorText(err) {
   return s;
 }
 async function replyLong(ctx, answer) {
+  lastAnswers.set(String(ctx.from.id), String(answer || ""));
   const parts = splitMessage(answer);
   for (let i = 0; i < parts.length; i++) {
     await ctx.reply(parts[i], i === parts.length - 1 ? mainKeyboard(ctx) : undefined);
@@ -270,6 +278,18 @@ async function handleText(ctx, text) {
     const display = u ? ([u.firstName, u.lastName].filter(Boolean).join(" ") || target) : target;
     await ctx.reply((blockMatch ? "🔴 کاربر مسدود شد: " : "🟢 مسدودی کاربر برداشته شد: ") + display + "\n🆔 " + target, userManagementKeyboard());
     return showUsers(ctx);
+  }
+  if (text === MENU.exportPdf) {
+    const answer = lastAnswers.get(id);
+    if (!answer) return ctx.reply("هنوز پاسخی برای تبدیل به PDF وجود ندارد. ابتدا یک پیام بفرست.", mainKeyboard(ctx));
+    try {
+      const pdf = await createPdf(answer, "پاسخ دستیار هوش مصنوعی");
+      await ctx.replyWithDocument({ source: pdf, filename: "AI-Answer.pdf" }, { caption: "📄 فایل PDF پاسخ شما" });
+    } catch (err) {
+      console.error("PDF export error:", err.message || err);
+      await ctx.reply("ساخت PDF ناموفق بود: " + (err.message || "خطای نامشخص"), mainKeyboard(ctx));
+    }
+    return;
   }
   if (text === MENU.chat) {
     userStates.delete(id);
@@ -334,6 +354,62 @@ async function handleText(ctx, text) {
     await ctx.reply("❌ خطا در دریافت پاسخ:\n" + errorText(err), mainKeyboard(ctx));
   }
 }
+function createPdf(content, title) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    const doc = new PDFDocument({ size: "A4", margin: 48, info: { Title: title || "AI response", Author: "Telegram AI Bot" } });
+    doc.on("data", chunk => chunks.push(chunk));
+    doc.on("error", reject);
+    doc.on("end", () => resolve(Buffer.concat(chunks)));
+    const fontPath = path.join(__dirname, "node_modules", "@fontsource", "vazirmatn", "files", "vazirmatn-arabic-400-normal.woff2");
+    if (fs.existsSync(fontPath)) doc.font(fontPath); else doc.font("Helvetica");
+    doc.fontSize(11).fillColor("#202124");
+    doc.text(String(content || ""), { align: "right", lineGap: 5, features: ["rtla", "rlig", "calt"] });
+    doc.end();
+  });
+}
+
+async function handleDocument(ctx) {
+  const id = String(ctx.from.id);
+  if (blocked.has(id) && !isAdmin(ctx)) return ctx.reply("دسترسی شما به ربات مسدود شده است.", mainKeyboard(ctx));
+  const file = ctx.message.document;
+  if (!file) return;
+  if (file.file_size && file.file_size > MAX_DOCUMENT_BYTES) return ctx.reply("حجم فایل بیشتر از ۱۵ مگابایت است. لطفاً فایل کوچک‌تری بفرست.", mainKeyboard(ctx));
+  const name = file.file_name || "uploaded-file";
+  const ext = path.extname(name).toLowerCase();
+  const allowed = [".pdf", ".txt", ".md", ".csv", ".json", ".docx"];
+  if (!allowed.includes(ext)) return ctx.reply("این نوع فایل فعلاً پشتیبانی نمی‌شود. فایل PDF، DOCX، TXT، MD، CSV یا JSON بفرست.", mainKeyboard(ctx));
+  await ctx.reply("📂 فایل دریافت شد؛ در حال خواندن و تحلیل...");
+  await ctx.sendChatAction("typing");
+  try {
+    const link = await ctx.telegram.getFileLink(file.file_id);
+    const response = await fetch(link.href, { signal: AbortSignal.timeout(90000) });
+    if (!response.ok) throw new Error("دانلود فایل از تلگرام ناموفق بود.");
+    const buffer = Buffer.from(await response.arrayBuffer());
+    if (buffer.length > MAX_DOCUMENT_BYTES) throw new Error("حجم فایل بیشتر از ۱۵ مگابایت است.");
+    let extracted = "";
+    if (ext === ".pdf") extracted = (await pdfParse(buffer)).text || "";
+    else if (ext === ".docx") extracted = (await mammoth.extractRawText({ buffer })).value || "";
+    else extracted = buffer.toString("utf8");
+    extracted = extracted.replace(/\u0000/g, "").trim();
+    if (!extracted) throw new Error("متن قابل خواندن در فایل پیدا نشد. اگر PDF اسکن‌شده یا عکس است، فعلاً باید نسخه متنی آن را ارسال کنی.");
+    if (extracted.length > 30000) extracted = extracted.slice(0, 30000) + "\n\n[ادامه فایل به دلیل محدودیت طول ارسال نشد.]";
+    const prompt = "فایل با نام «" + name + "» ارسال شده است. محتوای آن را بررسی کن و بر اساس درخواست کاربر پاسخ بده. اگر درخواست مشخصی نوشته نشده، ابتدا خلاصه‌ای منظم از فایل ارائه کن.\n\nمحتوای فایل:\n" + extracted;
+    const history = getHistory(id);
+    const answer = await askModel(history.concat([{ role: "user", content: prompt }]), getModel(id));
+    history.push({ role: "user", content: "فایل ارسال‌شده: " + name + "\n" + (ctx.message.caption || "لطفاً فایل را خلاصه و تحلیل کن.") });
+    history.push({ role: "assistant", content: answer });
+    while (history.length > MAX_HISTORY) history.shift();
+    lastAnswers.set(id, answer);
+    await replyLong(ctx, answer);
+    const pdf = await createPdf(answer, "تحلیل فایل " + name);
+    await ctx.replyWithDocument({ source: pdf, filename: "AI-Analysis.pdf" }, { caption: "📄 نسخه PDF تحلیل فایل" });
+  } catch (err) {
+    console.error("Document analysis error:", err.stack || err);
+    await ctx.reply("❌ پردازش فایل انجام نشد.\n" + (err.status ? errorText(err) : (err.message || "خطای نامشخص")), mainKeyboard(ctx));
+  }
+}
+
 async function handlePhoto(ctx) {
   const id = String(ctx.from.id);
   if (blocked.has(id) && !isAdmin(ctx)) return ctx.reply("دسترسی شما به ربات مسدود شده است.", mainKeyboard(ctx));
@@ -453,6 +529,15 @@ bot.command("unblock", async ctx => {
   await ctx.reply("🟢 کاربر " + target + " از مسدودی خارج شد.", adminKeyboard());
 });
 bot.on("photo", handlePhoto);
+bot.on("document", handleDocument);
+bot.command("pdf", async ctx => {
+  const answer = lastAnswers.get(String(ctx.from.id));
+  if (!answer) return ctx.reply("هنوز پاسخی برای تبدیل به PDF وجود ندارد.", mainKeyboard(ctx));
+  try {
+    const pdf = await createPdf(answer, "پاسخ دستیار هوش مصنوعی");
+    await ctx.replyWithDocument({ source: pdf, filename: "AI-Answer.pdf" }, { caption: "📄 فایل PDF پاسخ شما" });
+  } catch (err) { await ctx.reply("ساخت PDF ناموفق بود: " + (err.message || "خطای نامشخص"), mainKeyboard(ctx)); }
+});
 bot.on("text", async ctx => {
   if (ctx.message.text.startsWith("/")) return;
   await handleText(ctx, ctx.message.text);
