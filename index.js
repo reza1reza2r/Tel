@@ -338,22 +338,34 @@ async function handlePhoto(ctx) {
   const id = String(ctx.from.id);
   if (blocked.has(id) && !isAdmin(ctx)) return ctx.reply("دسترسی شما به ربات مسدود شده است.", mainKeyboard(ctx));
   const photos = ctx.message.photo || [];
-  // Select Telegram's medium compressed photo variant to reduce image tokens.
-  const photo = photos.length > 1 ? photos[1] : photos[0];
-  if (!photo) return ctx.reply("عکسی دریافت نشد.", mainKeyboard(ctx));
+  // Telegram photo sizes are ordered from smaller to larger. Try the clearest
+  // version first, then fall back only when the provider rejects the payload size.
+  const photoVariants = photos.slice().reverse();
+  if (!photoVariants.length) return ctx.reply("عکسی دریافت نشد.", mainKeyboard(ctx));
   const caption = ctx.message.caption || "این تصویر را با جزئیات توصیف و تحلیل کن.";
   await ctx.reply("🖼 تصویر دریافت شد؛ در حال تحلیل...");
   await ctx.sendChatAction("typing");
   try {
-    const link = await ctx.telegram.getFileLink(photo.file_id);
-    const response = await fetch(link.href, { signal: AbortSignal.timeout(60000) });
-    if (!response.ok) throw new Error("دانلود تصویر از تلگرام ناموفق بود.");
-    const buffer = Buffer.from(await response.arrayBuffer());
-    const content = [{ type: "text", text: caption },
-      { type: "image_url", image_url: { url: "data:image/jpeg;base64," + buffer.toString("base64"), detail: "low" } }];
     const history = getHistory(id);
+    let answer;
+    let lastSizeError;
+    for (const photo of photoVariants) {
+      const link = await ctx.telegram.getFileLink(photo.file_id);
+      const response = await fetch(link.href, { signal: AbortSignal.timeout(60000) });
+      if (!response.ok) throw new Error("دانلود تصویر از تلگرام ناموفق بود.");
+      const buffer = Buffer.from(await response.arrayBuffer());
+      const content = [{ type: "text", text: caption },
+        { type: "image_url", image_url: { url: "data:image/jpeg;base64," + buffer.toString("base64"), detail: "high" } }];
+      try {
+        answer = await askModel(history.concat([{ role: "user", content }]), getModel(id));
+        break;
+      } catch (err) {
+        if (err.status !== 413) throw err;
+        lastSizeError = err;
+      }
+    }
+    if (answer === undefined) throw (lastSizeError || new Error("تحلیل تصویر ناموفق بود."));
     // Keep only text in history so old base64 images do not inflate later requests.
-    const answer = await askModel(history.concat([{ role: "user", content }]), getModel(id));
     history.push({ role: "user", content: caption });
     history.push({ role: "assistant", content: answer });
     while (history.length > MAX_HISTORY) history.shift();
