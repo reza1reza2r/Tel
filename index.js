@@ -1,4 +1,6 @@
 require("dotenv").config();
+const fs = require("fs");
+const path = require("path");
 const { Telegraf, Markup } = require("telegraf");
 
 const required = ["BOT_TOKEN", "FREEMODEL_API_KEY"];
@@ -21,6 +23,8 @@ const conversations = new Map();
 const userModels = new Map();
 const blocked = new Set();
 const userStates = new Map();
+const users = new Map();
+const USER_STORE = path.join(__dirname, "data", "users.json");
 let modelList = [];
 let lastModelFetch = 0;
 const MODEL_PAGE_SIZE = 12;
@@ -38,9 +42,62 @@ const MENU = {
   next: "بعدی ▶️",
   refresh: "🔄 بروزرسانی مدل‌ها",
   test: "🔌 تست API",
-  adminModels: "📚 همه مدل‌ها"
+  adminModels: "📚 همه مدل‌ها",
+  users: "👥 مدیریت کاربران",
+  userBack: "↩️ بازگشت به مدیریت"
 };
 function isAdmin(ctx) { return String(ctx.from && ctx.from.id || "") === ADMIN_ID; }
+function rememberUser(from) {
+  if (!from || !from.id) return;
+  const id = String(from.id);
+  const old = users.get(id) || { id, firstSeen: Date.now(), messages: 0 };
+  old.username = from.username || old.username || "";
+  old.firstName = from.first_name || old.firstName || "";
+  old.lastName = from.last_name || old.lastName || "";
+  old.lastSeen = Date.now();
+  old.messages = (old.messages || 0) + 1;
+  users.set(id, old);
+  saveUsers();
+}
+function saveUsers() {
+  try {
+    fs.mkdirSync(path.dirname(USER_STORE), { recursive: true });
+    fs.writeFileSync(USER_STORE, JSON.stringify({ users: Array.from(users.values()), blocked: Array.from(blocked) }, null, 2));
+  } catch (err) { console.error("Could not save user database:", err.message); }
+}
+function loadUsers() {
+  try {
+    if (!fs.existsSync(USER_STORE)) return;
+    const data = JSON.parse(fs.readFileSync(USER_STORE, "utf8"));
+    for (const user of data.users || []) users.set(String(user.id), user);
+    for (const id of data.blocked || []) blocked.add(String(id));
+    console.log("Loaded users: " + users.size + "; blocked: " + blocked.size);
+  } catch (err) { console.error("Could not load user database:", err.message); }
+}
+function userManagementKeyboard() {
+  const rows = [];
+  const recent = Array.from(users.values()).sort((a,b) => (b.lastSeen || 0) - (a.lastSeen || 0)).slice(0, 15);
+  for (const user of recent) {
+    if (user.id === ADMIN_ID) continue;
+    const label = blocked.has(user.id) ? "🔓 آزاد " + user.id : "🚫 مسدود " + user.id;
+    rows.push([label]);
+  }
+  rows.push([MENU.userBack]);
+  return Markup.keyboard(rows).resize().persistent();
+}
+async function showUsers(ctx) {
+  if (!isAdmin(ctx)) return ctx.reply("اجازه دسترسی ندارید.", mainKeyboard(ctx));
+  const recent = Array.from(users.values()).sort((a,b) => (b.lastSeen || 0) - (a.lastSeen || 0)).slice(0, 15);
+  if (!recent.length) return ctx.reply("هنوز کاربری در ربات ثبت نشده است. کاربران پس از ارسال پیام یا زدن /start اینجا نمایش داده می‌شوند.", adminKeyboard());
+  const lines = recent.map((u, i) => {
+    const name = [u.firstName, u.lastName].filter(Boolean).join(" ") || "بدون نام";
+    const username = u.username ? " @" + u.username : "";
+    const status = blocked.has(u.id) ? "🚫 مسدود" : "✅ فعال";
+    return (i + 1) + ") " + name + username + "\n🆔 " + u.id + " | " + status + " | پیام/تعامل: " + (u.messages || 0);
+  });
+  const note = users.size > recent.length ? "\n\nنمایش ۱۵ کاربر آخر از مجموع " + users.size + " کاربر." : "\n\nتعداد کل کاربران: " + users.size;
+  await ctx.reply("👥 مدیریت کاربران\n\n" + lines.join("\n\n") + note + "\n\nبرای مسدود یا آزاد کردن، دکمه مربوط به شناسه کاربر را از منوی پایین بزن.", userManagementKeyboard());
+}
 function getModel(id) { return userModels.get(String(id)) || DEFAULT_MODEL; }
 function getHistory(id) {
   if (!conversations.has(id)) conversations.set(id, []);
@@ -56,7 +113,7 @@ function mainKeyboard(ctx) {
   return Markup.keyboard(rows).resize().persistent();
 }
 function adminKeyboard() {
-  return Markup.keyboard([[MENU.stats, MENU.test], [MENU.adminModels], [MENU.back]]).resize().persistent();
+  return Markup.keyboard([[MENU.users], [MENU.stats, MENU.test], [MENU.adminModels], [MENU.back]]).resize().persistent();
 }
 function modelKeyboard(page) {
   const start = page * MODEL_PAGE_SIZE;
@@ -152,6 +209,25 @@ async function handleText(ctx, text) {
     userStates.delete(id);
     return ctx.reply("🏠 منوی اصلی", mainKeyboard(ctx));
   }
+  if (text === MENU.userBack) {
+    if (!isAdmin(ctx)) return ctx.reply("اجازه دسترسی ندارید.", mainKeyboard(ctx));
+    return ctx.reply("⚙️ پنل مدیریت", adminKeyboard());
+  }
+  if (text === MENU.users) return showUsers(ctx);
+  const blockMatch = text.match(/^🚫 مسدود (\\d+)$/);
+  const unblockMatch = text.match(/^🔓 آزاد (\\d+)$/);
+  if (blockMatch || unblockMatch) {
+    if (!isAdmin(ctx)) return ctx.reply("اجازه دسترسی ندارید.", mainKeyboard(ctx));
+    const target = (blockMatch || unblockMatch)[1];
+    if (target === ADMIN_ID) return ctx.reply("امکان مسدود کردن مدیر اصلی وجود ندارد.", userManagementKeyboard());
+    if (!users.has(target)) return ctx.reply("این کاربر در فهرست ثبت‌شده‌ها نیست.", userManagementKeyboard());
+    if (blockMatch) blocked.add(target); else blocked.delete(target);
+    saveUsers();
+    const u = users.get(target);
+    const display = [u.firstName, u.lastName].filter(Boolean).join(" ") || target;
+    await ctx.reply((blockMatch ? "🚫 کاربر مسدود شد: " : "✅ مسدودی کاربر برداشته شد: ") + display + "\\n🆔 " + target, userManagementKeyboard());
+    return showUsers(ctx);
+  }
   if (text === MENU.chat) {
     userStates.delete(id);
     return ctx.reply("💬 حالت گفت‌وگو فعال است. پیام خود را بنویس.", mainKeyboard(ctx));
@@ -179,7 +255,7 @@ async function handleText(ctx, text) {
   }
   if (text === MENU.admin) {
     if (!isAdmin(ctx)) return ctx.reply("اجازه دسترسی ندارید.", mainKeyboard(ctx));
-    return ctx.reply("🛠 پنل مدیریت", adminKeyboard());
+    return ctx.reply("⚙️ پنل مدیریت", adminKeyboard());
   }
   if (text === MENU.test) {
     if (!isAdmin(ctx)) return ctx.reply("اجازه دسترسی ندارید.", mainKeyboard(ctx));
@@ -259,6 +335,11 @@ async function runApiTest(ctx) {
   }
 }
 
+bot.use(async (ctx, next) => {
+  rememberUser(ctx.from);
+  return next();
+});
+
 bot.start(async ctx => {
   userStates.delete(String(ctx.from.id));
   await ctx.reply("سلام! 👋\nبه دستیار هوش مصنوعی خوش آمدی.\nاز منوی پایین استفاده کن یا پیام خود را بنویس.", mainKeyboard(ctx));
@@ -282,19 +363,23 @@ bot.command("test", async ctx => {
   if (!isAdmin(ctx)) return ctx.reply("اجازه دسترسی ندارید.", mainKeyboard(ctx));
   await runApiTest(ctx);
 });
+bot.command("users", async ctx => showUsers(ctx));
 bot.command("block", async ctx => {
   if (!isAdmin(ctx)) return ctx.reply("اجازه دسترسی ندارید.");
   const target = (ctx.message.text.split(/\s+/)[1] || "").trim();
   if (!target) return ctx.reply("روش استفاده: /block USER_ID");
+  if (target === ADMIN_ID) return ctx.reply("امکان مسدود کردن مدیر اصلی وجود ندارد.");
   blocked.add(target);
-  await ctx.reply("کاربر " + target + " مسدود شد.");
+  saveUsers();
+  await ctx.reply("کاربر " + target + " مسدود شد.", adminKeyboard());
 });
 bot.command("unblock", async ctx => {
   if (!isAdmin(ctx)) return ctx.reply("اجازه دسترسی ندارید.");
   const target = (ctx.message.text.split(/\s+/)[1] || "").trim();
   if (!target) return ctx.reply("روش استفاده: /unblock USER_ID");
   blocked.delete(target);
-  await ctx.reply("کاربر " + target + " از مسدودی خارج شد.");
+  saveUsers();
+  await ctx.reply("کاربر " + target + " از مسدودی خارج شد.", adminKeyboard());
 });
 bot.on("photo", handlePhoto);
 bot.on("text", async ctx => {
@@ -304,6 +389,7 @@ bot.on("text", async ctx => {
 bot.catch(err => console.error("Telegram bot error:", err.message || err));
 
 (async function start() {
+  loadUsers();
   console.log("Starting Telegram AI bot...");
   console.log("FreeModel endpoint: " + BASE_URL);
   console.log("Default model: " + DEFAULT_MODEL);
