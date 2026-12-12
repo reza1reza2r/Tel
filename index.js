@@ -352,8 +352,13 @@ async function handleText(ctx, text) {
     while (history.length > MAX_HISTORY) history.shift();
     await replyLong(ctx, answer);
     if (/\bpdf\b|پی.?دی.?اف|فایل\s*(کن|بده|بساز|آماده)|به\s*صورت\s*فایل/i.test(text)) {
-      const pdf = await createPdf(answer, "پاسخ دستیار هوش مصنوعی");
-      await ctx.replyWithDocument({ source: pdf, filename: "AI-Answer.pdf" }, { caption: "📄 فایل PDF پاسخ شما" });
+      try {
+        const pdf = await createPdf(answer, "پاسخ دستیار هوش مصنوعی");
+        await ctx.replyWithDocument({ source: pdf, filename: "AI-Answer.pdf" }, { caption: "📄 فایل PDF پاسخ شما" });
+      } catch (pdfErr) {
+        console.error("PDF creation error:", pdfErr.stack || pdfErr);
+        await ctx.reply("پاسخ دریافت شد، اما ساخت PDF با خطا روبه‌رو شد: " + (pdfErr.message || "خطای نامشخص"), mainKeyboard(ctx));
+      }
     }
   } catch (err) {
     history.pop();
@@ -368,10 +373,11 @@ function createPdf(content, title) {
     doc.on("data", chunk => chunks.push(chunk));
     doc.on("error", reject);
     doc.on("end", () => resolve(Buffer.concat(chunks)));
-    const fontPath = path.join(__dirname, "node_modules", "@fontsource", "vazirmatn", "files", "vazirmatn-arabic-400-normal.woff2");
-    if (fs.existsSync(fontPath)) doc.font(fontPath); else doc.font("Helvetica");
+    // PDFKit cannot parse the WOFF2 file shipped by @fontsource; using it causes DataView offset errors.
+    // Use a built-in font until a compatible TTF/OTF font is bundled.
+    doc.font("Helvetica");
     doc.fontSize(11).fillColor("#202124");
-    doc.text(String(content || ""), { align: "right", lineGap: 5, features: ["rtla", "rlig", "calt"] });
+    doc.text(String(content || ""), { align: "right", lineGap: 5 });
     doc.end();
   });
 }
