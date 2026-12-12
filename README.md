@@ -1,36 +1,39 @@
-# FreeModel Telegram Bot (Node.js)
+# FreeModel Telegram AI Bot
 
-ربات تلگرام هوش مصنوعی با API سازگار با OpenAI سرویس FreeModel.
+Node.js Telegram bot using FreeModel's OpenAI-compatible API with explicit Bearer authentication.
 
-## فایل‌ها
-- `index.js`: کد اصلی ربات
-- `package.json`: وابستگی‌ها و دستور اجرا
-- `.env.example`: نمونه متغیرهای محیطی
+## Wispbyte setup
 
-## راه‌اندازی در Wispbyte
-1. ZIP را استخراج و فایل‌ها را در پروژه Node.js آپلود کنید.
-2. Runtime را روی Node.js 20 یا جدیدتر قرار دهید.
-3. Build Command: `npm install`
-4. Start Command: `npm start`
-5. در Environment Variables این مقادیر را اضافه کنید:
-   - `BOT_TOKEN`: توکن ربات تلگرام از BotFather
-   - `FREEMODEL_API_KEY`: کلید API سرویس FreeModel
-   - `FREEMODEL_BASE_URL`: `https://freemodel.in/v1`
-   - `FREEMODEL_MODEL`: `deepseek-v4.1-flash-1017`
-   - `ADMIN_ID`: شناسه عددی تلگرام مدیر (اختیاری)
-6. سرویس را Start/Restart کنید و در تلگرام `/start` بفرستید.
+1. Upload and extract this ZIP into your app's root directory.
+2. Set Build Command to `npm install`.
+3. Set Start Command to `npm start`.
+4. Add these Environment Variables in Wispbyte (do not put secrets in source files):
 
-## دستورهای تلگرام
-- `/start` شروع
-- `/help` راهنما
-- `/new` پاک کردن تاریخچه گفتگوی جاری
-- `/id` نمایش شناسه عددی تلگرام
-- `/stats` آمار ساده (فقط مدیر)
-- `/block USER_ID` مسدود کردن کاربر (فقط مدیر)
-- `/unblock USER_ID` رفع مسدودی (فقط مدیر)
+| Variable | Value |
+|---|---|
+| `BOT_TOKEN` | Your Telegram bot token |
+| `FREEMODEL_API_KEY` | Your FreeModel key beginning with `fm_` |
+| `FREEMODEL_BASE_URL` | `https://freemodel.in/v1` |
+| `FREEMODEL_MODEL` | `deepseek-v4.1-flash-1017` (or an exact model ID shown by `/models`) |
+| `ADMIN_ID` | `8311162750` |
+| `MAX_HISTORY_MESSAGES` | `20` |
+| `MAX_OUTPUT_TOKENS` | `1200` |
 
-## نکات
-- فایل `.env` واقعی یا کلید API را در GitHub عمومی آپلود نکنید.
-- در Wispbyte کلیدها را به صورت Environment Variables خصوصی وارد کنید.
-- تاریخچه گفتگو و فهرست مسدودها فقط در RAM نگهداری می‌شوند و با Restart پاک می‌شوند.
-- این پروژه از FreeModel و مدل تعیین‌شده در تنظیمات استفاده می‌کند؛ در صورت تغییر نام مدل، مقدار `FREEMODEL_MODEL` را اصلاح کنید.
+Use Node.js 20 or newer. This version uses Node's built-in `fetch`; no terminal or shell command is needed after setting the variables.
+
+## Telegram commands
+
+- `/start` start the bot
+- `/help` show help
+- `/id` show your Telegram numeric ID
+- `/new` clear your conversation
+- `/test` (admin only) test `GET /v1/models`, then `POST /v1/chat/completions`
+- `/models` (admin only) show model IDs returned by FreeModel
+- `/stats` (admin only) show basic in-memory stats
+- `/block USER_ID` and `/unblock USER_ID` (admin only)
+
+## Diagnostics
+
+At startup the bot calls `GET https://freemodel.in/v1/models` using `Authorization: Bearer ...`. It logs whether the endpoint worked and whether the configured model ID appeared in the returned list. The `/test` command then performs a small completion request.
+
+Errors are classified for HTTP 401 (key), 402 (balance), 403 (scope), and 429 (rate limit). The API key is never printed in logs or Telegram messages. FreeModel key scopes should include `models:read` and `inference`.
