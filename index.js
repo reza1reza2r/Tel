@@ -109,7 +109,7 @@ async function showUserDetail(ctx, target) {
 async function showUsers(ctx) {
   if (!isAdmin(ctx)) return ctx.reply("اجازه دسترسی ندارید.", mainKeyboard(ctx));
   const recent = Array.from(users.values()).sort((a,b) => (b.lastSeen || 0) - (a.lastSeen || 0)).slice(0, 15);
-  if (!recent.length) return ctx.reply("هنوز کاربری در ربات ثبت نشده است. کاربران پس از ارسال پیام یا زدن /start اینجا نمایش داده می‌شوند.", adminKeyboard());
+  if (!recent.length) return ctx.reply("هنوز کاربری در ربات ثبت نشده است. کاربران پس از ارسال پیام یا زدن /start اینجا نمایش داده می‌شوند.", userManagementKeyboard());
   const lines = recent.map((u, i) => {
     const name = [u.firstName, u.lastName].filter(Boolean).join(" ") || "بدون نام";
     const username = u.username ? " @" + u.username : "";
@@ -255,7 +255,6 @@ async function handleText(ctx, text) {
     if (blockMatch) blocked.add(target); else blocked.delete(target);
     saveUsers();
     const u = users.get(target);
-    const u = users.get(target);
     const display = u ? ([u.firstName, u.lastName].filter(Boolean).join(" ") || target) : target;
     await ctx.reply((blockMatch ? "🚫 کاربر مسدود شد: " : "✅ مسدودی کاربر برداشته شد: ") + display + "\n🆔 " + target, userManagementKeyboard());
     return showUsers(ctx);
@@ -399,7 +398,7 @@ bot.command("users", async ctx => showUsers(ctx));
 bot.command("user", async ctx => {
   if (!isAdmin(ctx)) return ctx.reply("اجازه دسترسی ندارید.", mainKeyboard(ctx));
   const target = (ctx.message.text.split(/\s+/)[1] || "").trim();
-  if (!/^\\d{5,20}$/.test(target)) return ctx.reply("روش استفاده: /user USER_ID", adminKeyboard());
+  if (!/^\d{5,20}$/.test(target)) return ctx.reply("روش استفاده: /user USER_ID", adminKeyboard());
   return showUserDetail(ctx, target);
 });
 bot.command("block", async ctx => {
