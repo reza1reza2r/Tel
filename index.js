@@ -97,7 +97,7 @@ async function showUserDetail(ctx, target) {
     return ctx.reply("🔎 کاربر با شناسه " + target + " در اطلاعات ثبت‌شده ربات پیدا نشد.\nمی‌توانی با دکمه زیر او را مسدود یا در صورت نیاز آزاد کنی.\nتوجه: نام و مشخصات فقط پس از تعامل کاربر با ربات قابل نمایش است.", userDetailKeyboard(target));
   }
   const name = [u.firstName, u.lastName].filter(Boolean).join(" ") || "بدون نام";
-  const username = u.username ? "\\nنام کاربری: @" + u.username : "";
+  const username = u.username ? "\nنام کاربری: @" + u.username : "";
   const firstSeen = u.firstSeen ? new Date(u.firstSeen).toLocaleString("fa-IR") : "نامشخص";
   const lastSeen = u.lastSeen ? new Date(u.lastSeen).toLocaleString("fa-IR") : "نامشخص";
   const status = blocked.has(target) ? "🚫 مسدود" : "✅ فعال";
@@ -242,7 +242,7 @@ async function handleText(ctx, text) {
   }
   const currentState = userStates.get(id);
   if (currentState && currentState.mode === "find-user") {
-    if (!/^\\d{5,20}$/.test(text.trim())) return ctx.reply("شناسه معتبر نیست. لطفاً فقط عدد شناسه تلگرام را بفرست یا بازگشت را بزن.");
+    if (!/^\d{5,20}$/.test(text.trim())) return ctx.reply("شناسه معتبر نیست. لطفاً فقط عدد شناسه تلگرام را بفرست یا بازگشت را بزن.");
     userStates.delete(id);
     return showUserDetail(ctx, text.trim());
   }
@@ -255,7 +255,8 @@ async function handleText(ctx, text) {
     if (blockMatch) blocked.add(target); else blocked.delete(target);
     saveUsers();
     const u = users.get(target);
-    const display = [u.firstName, u.lastName].filter(Boolean).join(" ") || target;
+    const u = users.get(target);
+    const display = u ? ([u.firstName, u.lastName].filter(Boolean).join(" ") || target) : target;
     await ctx.reply((blockMatch ? "🚫 کاربر مسدود شد: " : "✅ مسدودی کاربر برداشته شد: ") + display + "\n🆔 " + target, userManagementKeyboard());
     return showUsers(ctx);
   }
@@ -397,7 +398,7 @@ bot.command("test", async ctx => {
 bot.command("users", async ctx => showUsers(ctx));
 bot.command("user", async ctx => {
   if (!isAdmin(ctx)) return ctx.reply("اجازه دسترسی ندارید.", mainKeyboard(ctx));
-  const target = (ctx.message.text.split(/\\s+/)[1] || "").trim();
+  const target = (ctx.message.text.split(/\s+/)[1] || "").trim();
   if (!/^\\d{5,20}$/.test(target)) return ctx.reply("روش استفاده: /user USER_ID", adminKeyboard());
   return showUserDetail(ctx, target);
 });
