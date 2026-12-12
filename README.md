@@ -1,39 +1,48 @@
 # FreeModel Telegram AI Bot
 
-Node.js Telegram bot using FreeModel's OpenAI-compatible API with explicit Bearer authentication.
+Node.js 20+ Telegram bot using FreeModel's OpenAI-compatible API.
 
 ## Wispbyte setup
 
-1. Upload and extract this ZIP into your app's root directory.
-2. Set Build Command to `npm install`.
-3. Set Start Command to `npm start`.
-4. Add these Environment Variables in Wispbyte (do not put secrets in source files):
+1. Set Build Command to `npm install`.
+2. Set Start Command to `npm start`.
+3. Configure these Environment Variables in Wispbyte. Never commit secrets to GitHub.
 
 | Variable | Value |
 |---|---|
-| `BOT_TOKEN` | Your Telegram bot token |
-| `FREEMODEL_API_KEY` | Your FreeModel key beginning with `fm_` |
+| `BOT_TOKEN` | Telegram bot token |
+| `FREEMODEL_API_KEY` | FreeModel API key (keep private) |
 | `FREEMODEL_BASE_URL` | `https://freemodel.in/v1` |
-| `FREEMODEL_MODEL` | `deepseek-v4.1-flash-1017` (or an exact model ID shown by `/models`) |
+| `FREEMODEL_MODEL` | `deepseek-v4.1-flash-1017` or an exact available model ID |
 | `ADMIN_ID` | `8311162750` |
-| `MAX_HISTORY_MESSAGES` | `20` |
-| `MAX_OUTPUT_TOKENS` | `1200` |
+| `MAX_HISTORY_MESSAGES` | `20` (optional) |
+| `MAX_OUTPUT_TOKENS` | `1200` (optional) |
+| `SYSTEM_PROMPT` | Optional assistant instructions |
 
-Use Node.js 20 or newer. This version uses Node's built-in `fetch`; no terminal or shell command is needed after setting the variables.
+Use Node.js 20 or newer. Restart the service after changing environment variables or updating the repository.
+
+## Features
+
+- Inline Telegram menu for chat, image analysis, model selection, new chat, stats and help.
+- Loads available model IDs from FreeModel's `/models` endpoint.
+- Per-user model selection (stored in memory).
+- Text conversations with short in-memory conversation history.
+- Photo analysis using OpenAI-compatible `image_url` input. The selected model must support vision/image input.
+- Admin panel with API test, model list and usage counters.
+- Admin commands to block and unblock Telegram user IDs.
+- API key is never printed in logs or included in source files.
 
 ## Telegram commands
 
-- `/start` start the bot
-- `/help` show help
-- `/id` show your Telegram numeric ID
-- `/new` clear your conversation
-- `/test` (admin only) test `GET /v1/models`, then `POST /v1/chat/completions`
-- `/models` (admin only) show model IDs returned by FreeModel
-- `/stats` (admin only) show basic in-memory stats
-- `/block USER_ID` and `/unblock USER_ID` (admin only)
+- `/start` — open the bot menu
+- `/help` — help
+- `/id` — show your Telegram numeric ID
+- `/new` — clear your conversation
+- `/models` — choose an available model
+- `/test` — (admin only) test model listing and chat completion
+- `/stats` — (admin only) basic in-memory stats
+- `/block USER_ID` and `/unblock USER_ID` — (admin only)
 
-## Diagnostics
+## Notes
 
-At startup the bot calls `GET https://freemodel.in/v1/models` using `Authorization: Bearer ...`. It logs whether the endpoint worked and whether the configured model ID appeared in the returned list. The `/test` command then performs a small completion request.
-
-Errors are classified for HTTP 401 (key), 402 (balance), 403 (scope), and 429 (rate limit). The API key is never printed in logs or Telegram messages. FreeModel key scopes should include `models:read` and `inference`.
+Conversation history, selected models and blocked-user records are held in RAM. They reset when the process restarts. Telegram inline keyboards support buttons but not custom CSS, blur or true transparent glass effects. Image analysis depends on the selected FreeModel model supporting vision and the provider accepting image URLs in chat completions.
