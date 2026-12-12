@@ -1,7 +1,6 @@
 require("dotenv").config();
 const fs = require("fs");
 const path = require("path");
-const sharp = require("sharp");
 const { Telegraf, Markup } = require("telegraf");
 
 const required = ["BOT_TOKEN", "FREEMODEL_API_KEY"];
@@ -339,7 +338,8 @@ async function handlePhoto(ctx) {
   const id = String(ctx.from.id);
   if (blocked.has(id) && !isAdmin(ctx)) return ctx.reply("دسترسی شما به ربات مسدود شده است.", mainKeyboard(ctx));
   const photos = ctx.message.photo || [];
-  const photo = photos[photos.length - 1];
+  // Select Telegram's medium compressed photo variant to reduce image tokens.
+  const photo = photos.length > 1 ? photos[1] : photos[0];
   if (!photo) return ctx.reply("عکسی دریافت نشد.", mainKeyboard(ctx));
   const caption = ctx.message.caption || "این تصویر را با جزئیات توصیف و تحلیل کن.";
   await ctx.reply("🖼 تصویر دریافت شد؛ در حال تحلیل...");
@@ -348,15 +348,9 @@ async function handlePhoto(ctx) {
     const link = await ctx.telegram.getFileLink(photo.file_id);
     const response = await fetch(link.href, { signal: AbortSignal.timeout(60000) });
     if (!response.ok) throw new Error("دانلود تصویر از تلگرام ناموفق بود.");
-    const original = Buffer.from(await response.arrayBuffer());
-    // Resize and compress large phone photos before sending them to the vision API.
-    const optimized = await sharp(original, { failOn: "none" })
-      .rotate()
-      .resize({ width: 1024, height: 1024, fit: "inside", withoutEnlargement: true })
-      .jpeg({ quality: 72, mozjpeg: true })
-      .toBuffer();
+    const buffer = Buffer.from(await response.arrayBuffer());
     const content = [{ type: "text", text: caption },
-      { type: "image_url", image_url: { url: "data:image/jpeg;base64," + optimized.toString("base64"), detail: "low" } }];
+      { type: "image_url", image_url: { url: "data:" + (response.headers.get("content-type") || "image/jpeg") + ";base64," + buffer.toString("base64"), detail: "low" } }];
     const history = getHistory(id);
     // Keep only text in history so old base64 images do not inflate later requests.
     const answer = await askModel(history.concat([{ role: "user", content }]), getModel(id));
