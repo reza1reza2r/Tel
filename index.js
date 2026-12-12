@@ -214,8 +214,8 @@ async function handleText(ctx, text) {
     return ctx.reply("⚙️ پنل مدیریت", adminKeyboard());
   }
   if (text === MENU.users) return showUsers(ctx);
-  const blockMatch = text.match(/^🚫 مسدود (\\d+)$/);
-  const unblockMatch = text.match(/^🔓 آزاد (\\d+)$/);
+  const blockMatch = text.match(/^🚫 مسدود (\d+)$/);
+  const unblockMatch = text.match(/^🔓 آزاد (\d+)$/);
   if (blockMatch || unblockMatch) {
     if (!isAdmin(ctx)) return ctx.reply("اجازه دسترسی ندارید.", mainKeyboard(ctx));
     const target = (blockMatch || unblockMatch)[1];
@@ -225,7 +225,7 @@ async function handleText(ctx, text) {
     saveUsers();
     const u = users.get(target);
     const display = [u.firstName, u.lastName].filter(Boolean).join(" ") || target;
-    await ctx.reply((blockMatch ? "🚫 کاربر مسدود شد: " : "✅ مسدودی کاربر برداشته شد: ") + display + "\\n🆔 " + target, userManagementKeyboard());
+    await ctx.reply((blockMatch ? "🚫 کاربر مسدود شد: " : "✅ مسدودی کاربر برداشته شد: ") + display + "\n🆔 " + target, userManagementKeyboard());
     return showUsers(ctx);
   }
   if (text === MENU.chat) {
