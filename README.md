@@ -1,48 +1,39 @@
 # FreeModel Telegram AI Bot
 
-Node.js Telegram bot with text chat, image analysis (Vision), per-user model selection, and API diagnostics.
+Node.js Telegram bot using FreeModel's OpenAI-compatible API with explicit Bearer authentication.
 
 ## Wispbyte setup
 
-- Node.js: 20 or newer
-- Build command: `npm install`
-- Start command: `npm start`
+1. Upload and extract this ZIP into your app's root directory.
+2. Set Build Command to `npm install`.
+3. Set Start Command to `npm start`.
+4. Add these Environment Variables in Wispbyte (do not put secrets in source files):
 
-Upload/extract the ZIP so `index.js` and `package.json` are in the server's root directory.
+| Variable | Value |
+|---|---|
+| `BOT_TOKEN` | Your Telegram bot token |
+| `FREEMODEL_API_KEY` | Your FreeModel key beginning with `fm_` |
+| `FREEMODEL_BASE_URL` | `https://freemodel.in/v1` |
+| `FREEMODEL_MODEL` | `deepseek-v4.1-flash-1017` (or an exact model ID shown by `/models`) |
+| `ADMIN_ID` | `8311162750` |
+| `MAX_HISTORY_MESSAGES` | `20` |
+| `MAX_OUTPUT_TOKENS` | `1200` |
 
-## Environment Variables
-
-Set these in Wispbyte's Environment Variables panel (do not put secrets in source code):
-
-- `BOT_TOKEN`: Telegram bot token
-- `FREEMODEL_API_KEY`: FreeModel key beginning with `fm_`
-- `FREEMODEL_BASE_URL`: `https://freemodel.in/v1`
-- `FREEMODEL_MODEL`: default model, e.g. `deepseek-v4.1-flash-1017` or `gpt-6.2-astra`
-- `ADMIN_ID`: Telegram numeric admin ID (default in code: `8311162750`)
-- `MAX_HISTORY_MESSAGES`: optional, default 20
-- `MAX_OUTPUT_TOKENS`: optional, default 1200
+Use Node.js 20 or newer. This version uses Node's built-in `fetch`; no terminal or shell command is needed after setting the variables.
 
 ## Telegram commands
 
 - `/start` start the bot
-- `/help` help
-- `/new` clear current conversation
-- `/model` choose GPT-6.2 Astra or DeepSeek V4.1 Flash for your own chat
+- `/help` show help
 - `/id` show your Telegram numeric ID
-- `/test` admin-only FreeModel connection test
-- `/models` admin-only list models
-- `/stats`, `/block USER_ID`, `/unblock USER_ID` admin commands
+- `/new` clear your conversation
+- `/test` (admin only) test `GET /v1/models`, then `POST /v1/chat/completions`
+- `/models` (admin only) show model IDs returned by FreeModel
+- `/stats` (admin only) show basic in-memory stats
+- `/block USER_ID` and `/unblock USER_ID` (admin only)
 
-## Image analysis
+## Diagnostics
 
-Send a photo, or send an image as a document. You can add a caption/question such as "این عکس را توضیح بده" or "متن داخل تصویر را بخوان".
+At startup the bot calls `GET https://freemodel.in/v1/models` using `Authorization: Bearer ...`. It logs whether the endpoint worked and whether the configured model ID appeared in the returned list. The `/test` command then performs a small completion request.
 
-The bot downloads the image from Telegram and sends it to FreeModel as a base64 data URL. Supported formats: JPEG, PNG, WebP, GIF (first frame only). Maximum size: 5 MB per image, as required by FreeModel. The selected model must have Vision capability. FreeModel currently lists Vision for both `gpt-6.2-astra` and `deepseek-v4.1-flash-1017`.
-
-Image contents are not retained in the bot's conversation history; only a short text marker and the caption are retained. The model's analysis may consume additional tokens.
-
-## Notes
-
-- Model selection is per Telegram user and is held in memory; it resets if the bot restarts.
-- Conversation history and blocked-user list are also in memory and reset on restart.
-- Never share your Telegram bot token or FreeModel API key.
+Errors are classified for HTTP 401 (key), 402 (balance), 403 (scope), and 429 (rate limit). The API key is never printed in logs or Telegram messages. FreeModel key scopes should include `models:read` and `inference`.
