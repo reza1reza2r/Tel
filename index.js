@@ -100,7 +100,7 @@ async function showUserDetail(ctx, target) {
   const username = u.username ? "\nنام کاربری: @" + u.username : "";
   const firstSeen = u.firstSeen ? new Date(u.firstSeen).toLocaleString("fa-IR") : "نامشخص";
   const lastSeen = u.lastSeen ? new Date(u.lastSeen).toLocaleString("fa-IR") : "نامشخص";
-  const status = blocked.has(target) ? "🔴 مسدود" : "✅ فعال";
+  const status = blocked.has(target) ? "🔴 مسدود" : "🟢 فعال";
   const info = "👤 اطلاعات کاربر\n\nنام: " + name + username + "\nشناسه: " + target +
     "\nوضعیت: " + status + "\nتعداد تعامل: " + (u.messages || 0) +
     "\nاولین مشاهده: " + firstSeen + "\nآخرین مشاهده: " + lastSeen;
@@ -113,7 +113,7 @@ async function showUsers(ctx) {
   const lines = recent.map((u, i) => {
     const name = [u.firstName, u.lastName].filter(Boolean).join(" ") || "بدون نام";
     const username = u.username ? " @" + u.username : "";
-    const status = blocked.has(u.id) ? "🔴 مسدود" : "✅ فعال";
+    const status = blocked.has(u.id) ? "🔴 مسدود" : "🟢 فعال";
     return (i + 1) + ") " + name + username + "\n🆔 " + u.id + " | " + status + " | پیام/تعامل: " + (u.messages || 0);
   });
   const note = users.size > recent.length ? "\n\nنمایش ۱۵ کاربر آخر از مجموع " + users.size + " کاربر." : "\n\nتعداد کل کاربران: " + users.size;
@@ -256,7 +256,7 @@ async function handleText(ctx, text) {
     saveUsers();
     const u = users.get(target);
     const display = u ? ([u.firstName, u.lastName].filter(Boolean).join(" ") || target) : target;
-    await ctx.reply((blockMatch ? "🚫 کاربر مسدود شد: " : "✅ مسدودی کاربر برداشته شد: ") + display + "\n🆔 " + target, userManagementKeyboard());
+    await ctx.reply((blockMatch ? "🔴 کاربر مسدود شد: " : "🟢 مسدودی کاربر برداشته شد: ") + display + "\n🆔 " + target, userManagementKeyboard());
     return showUsers(ctx);
   }
   if (text === MENU.chat) {
@@ -408,7 +408,7 @@ bot.command("block", async ctx => {
   if (target === ADMIN_ID) return ctx.reply("امکان مسدود کردن مدیر اصلی وجود ندارد.");
   blocked.add(target);
   saveUsers();
-  await ctx.reply("کاربر " + target + " مسدود شد.", adminKeyboard());
+  await ctx.reply("🔴 کاربر " + target + " مسدود شد.", adminKeyboard());
 });
 bot.command("unblock", async ctx => {
   if (!isAdmin(ctx)) return ctx.reply("اجازه دسترسی ندارید.");
@@ -416,7 +416,7 @@ bot.command("unblock", async ctx => {
   if (!target) return ctx.reply("روش استفاده: /unblock USER_ID");
   blocked.delete(target);
   saveUsers();
-  await ctx.reply("کاربر " + target + " از مسدودی خارج شد.", adminKeyboard());
+  await ctx.reply("🟢 کاربر " + target + " از مسدودی خارج شد.", adminKeyboard());
 });
 bot.on("photo", handlePhoto);
 bot.on("text", async ctx => {
