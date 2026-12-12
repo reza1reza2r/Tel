@@ -76,19 +76,23 @@ function loadUsers() {
   } catch (err) { console.error("Could not load user database:", err.message); }
 }
 function userManagementKeyboard() {
-  const rows = [[MENU.userSearch]];
+  const rows = [[{ text: MENU.userSearch, style: "primary" }]];
   const recent = Array.from(users.values()).sort((a,b) => (b.lastSeen || 0) - (a.lastSeen || 0)).slice(0, 15);
   for (const user of recent) {
     if (user.id === ADMIN_ID) continue;
-    const label = blocked.has(user.id) ? "🟢 آزاد " + user.id : "🔴 مسدود " + user.id;
-    rows.push([label]);
+    const button = blocked.has(user.id)
+      ? { text: "🟢 آزاد " + user.id, style: "success" }
+      : { text: "🔴 مسدود " + user.id, style: "danger" };
+    rows.push([button]);
   }
-  rows.push([MENU.userBack]);
+  rows.push([{ text: MENU.userBack, style: "primary" }]);
   return Markup.keyboard(rows).resize().persistent();
 }
 function userDetailKeyboard(id) {
-  const action = blocked.has(id) ? "🟢 آزاد " + id : "🔴 مسدود " + id;
-  return Markup.keyboard([[action], [MENU.userSearch], [MENU.userBack]]).resize().persistent();
+  const action = blocked.has(id)
+    ? { text: "🟢 آزاد " + id, style: "success" }
+    : { text: "🔴 مسدود " + id, style: "danger" };
+  return Markup.keyboard([[action], [{ text: MENU.userSearch, style: "primary" }], [{ text: MENU.userBack, style: "primary" }]]).resize().persistent();
 }
 async function showUserDetail(ctx, target) {
   if (!isAdmin(ctx)) return ctx.reply("اجازه دسترسی ندارید.", mainKeyboard(ctx));
