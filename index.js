@@ -350,7 +350,7 @@ async function handlePhoto(ctx) {
     if (!response.ok) throw new Error("دانلود تصویر از تلگرام ناموفق بود.");
     const buffer = Buffer.from(await response.arrayBuffer());
     const content = [{ type: "text", text: caption },
-      { type: "image_url", image_url: { url: "data:" + (response.headers.get("content-type") || "image/jpeg") + ";base64," + buffer.toString("base64"), detail: "low" } }];
+      { type: "image_url", image_url: { url: "data:image/jpeg;base64," + buffer.toString("base64"), detail: "low" } }];
     const history = getHistory(id);
     // Keep only text in history so old base64 images do not inflate later requests.
     const answer = await askModel(history.concat([{ role: "user", content }]), getModel(id));
