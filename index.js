@@ -556,7 +556,9 @@ async function handleDocument(ctx) {
 
 
 async function handlePhoto(ctx) {
-  const deepState = userStates.get(String(ctx.from.id));
+  const id = String(ctx.from.id);
+  if (blocked.has(id) && !isAdmin(ctx)) return ctx.reply("دسترسی شما به ربات مسدود شده است.", mainKeyboard(ctx));
+  const deepState = userStates.get(id);
   if (deepState && deepState.mode === "deepai-edit-photo") {
     const photo = (ctx.message.photo || []).slice(-1)[0];
     if (!photo) return ctx.reply("عکس دریافت نشد.", mainKeyboard(ctx));
@@ -571,8 +573,6 @@ async function handlePhoto(ctx) {
     catch (err) { console.error("DeepAI image editing:", err); await ctx.reply("❌ ویرایش عکس انجام نشد: " + deepAiError(err), mainKeyboard(ctx)); }
     return;
   }
-  const id = String(ctx.from.id);
-  if (blocked.has(id) && !isAdmin(ctx)) return ctx.reply("دسترسی شما به ربات مسدود شده است.", mainKeyboard(ctx));
   const photos = ctx.message.photo || [];
   // Telegram photo sizes are ordered from smaller to larger. Try the clearest
   // version first, then fall back only when the provider rejects the payload size.
