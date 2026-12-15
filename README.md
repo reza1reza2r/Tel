@@ -52,3 +52,8 @@ Use Node.js 20 or newer. Restart the service after changing environment variable
 ## Notes
 
 Conversation history, selected models and blocked-user records are held in RAM. They reset when the process restarts. Telegram inline keyboards support buttons but not custom CSS, blur or true transparent glass effects. Image analysis depends on the selected model supporting vision and the provider accepting image URLs in chat completions.
+
+
+## B.AI media and decision tools
+
+When `BAI_API_KEY` is configured, the Telegram menu provides image generation, image editing, video generation, and structured decision analysis through the B.AI endpoints `/images/generations`, `/images/edits`, `/videos`, and `/decisions`. Video is delivered automatically when the create response includes a direct video URL; if B.AI returns only an asynchronous task ID, a status/download endpoint is needed for automatic retrieval.
