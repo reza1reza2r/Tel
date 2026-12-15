@@ -60,7 +60,8 @@ const MENU = {
   generateImage: "🎨 ساخت عکس",
   editImage: "🪄 ویرایش عکس",
   generateVideo: "🎬 ساخت ویدئو",
-  decision: "🧭 تصمیم‌گیری هوشمند"
+  decision: "🧭 تصمیم‌گیری هوشمند",
+  baiStatus: "📊 وضعیت حساب B.AI"
 };
 function isAdmin(ctx) { return String(ctx.from && ctx.from.id || "") === ADMIN_ID; }
 async function checkRequiredChannelMembership(ctx, userId) {
@@ -170,6 +171,7 @@ function adminKeyboard() {
     [MENU.users],
     [MENU.stats, MENU.test],
     [MENU.adminModels],
+    [MENU.baiStatus],
     [MENU.back]
   ]).resize().persistent();
 }
@@ -389,6 +391,47 @@ function errorText(err) {
   if (err.status === 429) s += "\nمحدودیت درخواست؛ کمی بعد دوباره تلاش کن.";
   return s;
 }
+async function checkBaiAccount(ctx) {
+  if (!isAdmin(ctx)) return ctx.reply("اجازه دسترسی ندارید.", mainKeyboard(ctx));
+  if (!BAI_API_KEY) return ctx.reply("کلید B.AI در تنظیمات سرور ثبت نشده است.", adminKeyboard());
+  await ctx.reply("🔎 در حال بررسی موجودی حساب و مدل‌های قابل دسترس B.AI...");
+  try {
+    const [balanceResult, modelsResult] = await Promise.allSettled([
+      apiRequest("/balance", { method: "GET" }, "bai"),
+      apiRequest("/models", { method: "GET" }, "bai")
+    ]);
+    const lines = ["📊 وضعیت حساب B.AI"];
+    if (balanceResult.status === "fulfilled") {
+      const b = balanceResult.value || {};
+      lines.push("\n💳 موجودی و سهمیه:");
+      if (b.success === false) lines.push("استعلام ناموفق: " + (b.message || "پاسخ نامشخص"));
+      else lines.push(JSON.stringify(b, null, 2).slice(0, 2200));
+    } else {
+      lines.push("\n💳 استعلام موجودی ناموفق: " + errorText(balanceResult.reason));
+    }
+    if (modelsResult.status === "fulfilled") {
+      const m = modelsResult.value || {};
+      const items = Array.isArray(m.data) ? m.data : (Array.isArray(m.models) ? m.models : []);
+      const ids = items.map(x => typeof x === "string" ? x : (x.id || x.name)).filter(Boolean);
+      lines.push("\n🧠 تعداد مدل‌های فهرست‌شده برای این API Key: " + ids.length);
+      const selected = getModel(ctx.from.id);
+      if (selected.startsWith(BAI_MODEL_PREFIX)) {
+        const selectedId = selected.slice(BAI_MODEL_PREFIX.length);
+        lines.push("مدل انتخاب‌شده: " + selectedId);
+        lines.push(ids.includes(selectedId) ? "✅ مدل در فهرست این کلید وجود دارد." : "⚠️ مدل در فهرست این کلید نیست.");
+      } else {
+        lines.push("مدل فعلی مدیر از B.AI انتخاب نشده: " + selected);
+      }
+      if (ids.length) lines.push("\nنمونه مدل‌های قابل مشاهده:\n" + ids.slice(0, 15).join("\n"));
+    } else {
+      lines.push("\n🧠 دریافت فهرست مدل‌ها ناموفق: " + errorText(modelsResult.reason));
+    }
+    lines.push("\nنکته: حضور مدل در /models تضمین‌کننده مجوز استفاده یا شارژ کافی برای مدل‌های Premium نیست.");
+    return ctx.reply(lines.join("\n"), adminKeyboard());
+  } catch (err) {
+    return ctx.reply("❌ بررسی حساب B.AI ناموفق بود:\n" + errorText(err), adminKeyboard());
+  }
+}
 async function replyLong(ctx, answer) {
   lastAnswers.set(String(ctx.from.id), String(answer || ""));
   const parts = splitMessage(answer);
@@ -526,6 +569,7 @@ async function handleText(ctx, text) {
     if (!isAdmin(ctx)) return ctx.reply("اجازه دسترسی ندارید.", mainKeyboard(ctx));
     return ctx.reply("⚙️ پنل مدیریت", adminKeyboard());
   }
+  if (text === MENU.baiStatus || text === "/bai_status") return checkBaiAccount(ctx);
   if (text === MENU.test) {
     if (!isAdmin(ctx)) return ctx.reply("اجازه دسترسی ندارید.", mainKeyboard(ctx));
     return runApiTest(ctx);
