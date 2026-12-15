@@ -501,9 +501,9 @@ bot.use(async (ctx, next) => {
     ]);
     if (ctx.callbackQuery) {
       await ctx.answerCbQuery("ابتدا در کانال عضو شو.", { show_alert: true });
-      if (ctx.callbackQuery.message) await ctx.reply("🔒 برای استفاده از ربات، ابتدا در کانال ما عضو شو و سپس دکمه بررسی عضویت را بزن.", keyboard);
+      if (ctx.callbackQuery.message) await ctx.reply("برای استفاده از ربات عضو کانال زیر بشید.", keyboard);
     } else if (ctx.chat) {
-      await ctx.reply("🔒 عضویت اجباری\nبرای استفاده از ربات، ابتدا در کانال عضو شو.\n\n۱) ابتدا عضو کانال شو.\n۲) سپس روی «بررسی عضویت» بزن.", keyboard);
+      await ctx.reply("برای استفاده از ربات عضو کانال زیر بشید.", keyboard);
     }
   } catch (err) {
     console.error("Required-channel membership check failed:", err.message || err);
