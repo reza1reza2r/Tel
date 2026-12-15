@@ -18,8 +18,6 @@ const REQUIRED_CHANNEL_ID = "@panelreza";
 const REQUIRED_CHANNEL_URL = process.env.REQUIRED_CHANNEL_URL || "https://t.me/panelreza";
 const BASE_URL = (process.env.FREEMODEL_BASE_URL || "https://freemodel.in/v1").replace(/\/+$/, "");
 const API_KEY = process.env.FREEMODEL_API_KEY.trim();
-const DEEPAI_API_KEY = (process.env.DEEPAI_API_KEY || "").trim();
-const DEEPAI_BASE = "https://api.deepai.org";
 const DEFAULT_MODEL = process.env.FREEMODEL_MODEL || "deepseek-v4.1-flash-1017";
 const MAX_HISTORY = Math.max(4, Number(process.env.MAX_HISTORY_MESSAGES || 20));
 const MAX_OUTPUT_TOKENS = Math.max(100, Number(process.env.MAX_OUTPUT_TOKENS || 1200));
@@ -55,10 +53,7 @@ const MENU = {
   users: "👥 مدیریت کاربران",
   userSearch: "🔎 جستجو با شناسه",
   userBack: "↩️ بازگشت به مدیریت",
-  exportPdf: "📄 دریافت پاسخ به صورت PDF",
-  generateImage: "🎨 ساخت عکس با هوش مصنوعی",
-  editImage: "🪄 ویرایش عکس با هوش مصنوعی",
-  generateVideo: "🎬 ساخت ویدئو با هوش مصنوعی"
+  exportPdf: "📄 دریافت پاسخ به صورت PDF"
 };
 function isAdmin(ctx) { return String(ctx.from && ctx.from.id || "") === ADMIN_ID; }
 async function checkRequiredChannelMembership(ctx, userId) {
@@ -156,9 +151,7 @@ function mainKeyboard(ctx) {
     [MENU.chat, MENU.image],
     [MENU.models, MENU.fresh],
     [MENU.stats, MENU.help],
-    [MENU.exportPdf],
-    [MENU.generateImage, MENU.editImage],
-    [MENU.generateVideo]
+    [MENU.exportPdf]
   ];
   if (isAdmin(ctx)) rows.push([MENU.admin]);
   return Markup.keyboard(rows).resize().persistent();
@@ -220,85 +213,6 @@ async function fetchModels(force) {
   modelList = items.map(x => typeof x === "string" ? x : (x.id || x.name)).filter(Boolean);
   lastModelFetch = Date.now();
   return modelList;
-}
-
-async function deepAiRequest(endpoint, formData) {
-  if (!DEEPAI_API_KEY) throw new Error("کلید DeepAI تنظیم نشده است. متغیر DEEPAI_API_KEY را در Wispbyte اضافه کن.");
-  const response = await fetch(DEEPAI_BASE + endpoint, {
-    method: "POST", headers: { "api-key": DEEPAI_API_KEY }, body: formData,
-    signal: AbortSignal.timeout(300000)
-  });
-  const raw = await response.text();
-  let data;
-  try { data = raw ? JSON.parse(raw) : {}; } catch (_) { data = { err: raw.slice(0, 1000) }; }
-  if (!response.ok) {
-    const error = new Error(String(data.err || data.error || data.status || ("HTTP " + response.status)));
-    error.status = response.status;
-    throw error;
-  }
-  return data;
-}
-async function deepAiDownload(url, maxBytes) {
-  const response = await fetch(url, { signal: AbortSignal.timeout(120000) });
-  if (!response.ok) throw new Error("دریافت خروجی DeepAI ناموفق بود.");
-  const buffer = Buffer.from(await response.arrayBuffer());
-  if (maxBytes && buffer.length > maxBytes) throw new Error("حجم خروجی بیش از حد مجاز است.");
-  return buffer;
-}
-function deepAiError(err) {
-  if (err.status === 401) return "کلید DeepAI نامعتبر است یا سهمیه استفاده تمام شده است.";
-  if (err.status === 403) return "حساب DeepAI شما دسترسی Pro فعال ندارد.";
-  if (err.status === 402) return "اعتبار کیف پول DeepAI کافی نیست.";
-  return err.message || "خطای نامشخص DeepAI";
-}
-async function deepAiGenerateImage(ctx, prompt) {
-  const form = new FormData();
-  form.append("text", prompt);
-  form.append("image_generator_version", "standard");
-  const result = await deepAiRequest("/api/text2img", form);
-  if (!result.output_url) throw new Error("آدرس تصویر در پاسخ DeepAI وجود ندارد.");
-  const image = await deepAiDownload(result.output_url, 20 * 1024 * 1024);
-  await ctx.replyWithPhoto({ source: image }, { caption: "🎨 تصویر ساخته شد." });
-}
-async function deepAiEditImage(ctx, photo, prompt) {
-  const link = await ctx.telegram.getFileLink(photo.file_id);
-  const response = await fetch(link.href, { signal: AbortSignal.timeout(60000) });
-  if (!response.ok) throw new Error("دانلود عکس از تلگرام ناموفق بود.");
-  const bytes = Buffer.from(await response.arrayBuffer());
-  if (bytes.length > 20 * 1024 * 1024) throw new Error("حجم عکس باید کمتر از ۲۰ مگابایت باشد.");
-  const form = new FormData();
-  form.append("image", new Blob([bytes], { type: "image/jpeg" }), "input.jpg");
-  form.append("text", prompt);
-  const result = await deepAiRequest("/api/image-editor", form);
-  if (!result.output_url) throw new Error("آدرس تصویر ویرایش‌شده در پاسخ DeepAI وجود ندارد.");
-  const output = await deepAiDownload(result.output_url, 20 * 1024 * 1024);
-  await ctx.replyWithPhoto({ source: output }, { caption: "🪄 ویرایش عکس انجام شد." });
-}
-async function deepAiGenerateVideo(ctx, prompt) {
-  if (prompt.length > 3000) throw new Error("توضیح ویدئو نباید بیشتر از ۳۰۰۰ کاراکتر باشد.");
-  const form = new FormData();
-  form.append("prompt", prompt);
-  form.append("mode", "hd");
-  form.append("duration", "5");
-  form.append("shape", "auto");
-  const job = await deepAiRequest("/video-api/text2video", form);
-  if (!job.id) throw new Error("شناسه ساخت ویدئو از DeepAI دریافت نشد.");
-  await ctx.reply("🎬 درخواست ثبت شد. ساخت ویدئو ممکن است چند دقیقه طول بکشد؛ در حال پیگیری...");
-  let status = {};
-  for (let i = 0; i < 60; i++) {
-    await new Promise(resolve => setTimeout(resolve, 5000));
-    const response = await fetch(DEEPAI_BASE + "/video-api/status/" + encodeURIComponent(job.id), {
-      headers: { "api-key": DEEPAI_API_KEY }, signal: AbortSignal.timeout(30000)
-    });
-    const raw = await response.text();
-    try { status = raw ? JSON.parse(raw) : {}; } catch (_) { status = { error: raw }; }
-    if (!response.ok) throw new Error(status.error || status.status || ("HTTP " + response.status));
-    if (status.status === "completed" && status.output_url) break;
-    if (status.status === "failed") throw new Error(status.error || "ساخت ویدئو ناموفق بود.");
-  }
-  if (!status.output_url) throw new Error("ساخت ویدئو هنوز تمام نشده است. کمی بعد دوباره تلاش کن.");
-  const video = await deepAiDownload(status.output_url, 49 * 1024 * 1024);
-  await ctx.replyWithVideo({ source: video }, { caption: "🎬 ویدئوی ساخته‌شده با DeepAI" });
 }
 
 async function askModel(messages, model) {
@@ -391,40 +305,6 @@ async function handleText(ctx, text) {
     return;
   }
 
-  if (text === MENU.generateImage) {
-    userStates.set(id, { mode: "deepai-image" });
-    return ctx.reply("🎨 توضیح تصویری را که می‌خواهی بسازم بفرست:", mainKeyboard(ctx));
-  }
-  if (text === MENU.editImage) {
-    userStates.set(id, { mode: "deepai-edit-photo" });
-    return ctx.reply("🪄 عکس را ارسال کن و دستور ویرایش را در Caption بنویس؛ یا بعد از ارسال عکس دستور را جداگانه بفرست.", mainKeyboard(ctx));
-  }
-  if (text === MENU.generateVideo) {
-    userStates.set(id, { mode: "deepai-video" });
-    return ctx.reply("🎬 توضیح ویدئویی را که می‌خواهی بسازم بفرست. مدت پیش‌فرض ۵ ثانیه است.", mainKeyboard(ctx));
-  }
-  const deepState = userStates.get(id);
-  if (deepState && deepState.mode === "deepai-image") {
-    userStates.delete(id);
-    await ctx.reply("🎨 در حال ساخت تصویر...");
-    try { await deepAiGenerateImage(ctx, text); }
-    catch (err) { console.error("DeepAI image generation:", err); await ctx.reply("❌ ساخت تصویر انجام نشد: " + deepAiError(err), mainKeyboard(ctx)); }
-    return;
-  }
-  if (deepState && deepState.mode === "deepai-video") {
-    userStates.delete(id);
-    await ctx.reply("🎬 در حال ارسال درخواست به DeepAI...");
-    try { await deepAiGenerateVideo(ctx, text); }
-    catch (err) { console.error("DeepAI video generation:", err); await ctx.reply("❌ ساخت ویدئو انجام نشد: " + deepAiError(err), mainKeyboard(ctx)); }
-    return;
-  }
-  if (deepState && deepState.mode === "deepai-edit-await-prompt") {
-    userStates.delete(id);
-    await ctx.reply("🪄 در حال ویرایش عکس...");
-    try { await deepAiEditImage(ctx, deepState.photo, text); }
-    catch (err) { console.error("DeepAI image editing:", err); await ctx.reply("❌ ویرایش عکس انجام نشد: " + deepAiError(err), mainKeyboard(ctx)); }
-    return;
-  }
   if (text === MENU.chat) {
     userStates.delete(id);
     return ctx.reply("💬 حالت گفت‌وگو فعال است. پیام خود را بنویس.", mainKeyboard(ctx));
@@ -558,21 +438,6 @@ async function handleDocument(ctx) {
 async function handlePhoto(ctx) {
   const id = String(ctx.from.id);
   if (blocked.has(id) && !isAdmin(ctx)) return ctx.reply("دسترسی شما به ربات مسدود شده است.", mainKeyboard(ctx));
-  const deepState = userStates.get(id);
-  if (deepState && deepState.mode === "deepai-edit-photo") {
-    const photo = (ctx.message.photo || []).slice(-1)[0];
-    if (!photo) return ctx.reply("عکس دریافت نشد.", mainKeyboard(ctx));
-    const prompt = (ctx.message.caption || "").trim();
-    if (!prompt) {
-      userStates.set(String(ctx.from.id), { mode: "deepai-edit-await-prompt", photo });
-      return ctx.reply("حالا توضیح بده چه تغییری روی عکس انجام بدهم:");
-    }
-    userStates.delete(String(ctx.from.id));
-    await ctx.reply("🪄 عکس دریافت شد؛ در حال ویرایش...");
-    try { await deepAiEditImage(ctx, photo, prompt); }
-    catch (err) { console.error("DeepAI image editing:", err); await ctx.reply("❌ ویرایش عکس انجام نشد: " + deepAiError(err), mainKeyboard(ctx)); }
-    return;
-  }
   const photos = ctx.message.photo || [];
   // Telegram photo sizes are ordered from smaller to larger. Try the clearest
   // version first, then fall back only when the provider rejects the payload size.
@@ -674,14 +539,13 @@ bot.action("check_subscription", async ctx => {
     await ctx.answerCbQuery("بررسی عضویت ناموفق بود. ربات باید در کانال ادمین باشد.", { show_alert: true });
   }
 });
-bot.action(/^menu:(chat|image|models|fresh|stats|help|admin|users|test|adminModels|back|generateImage|editImage|generateVideo)$/, async ctx => {
+bot.action(/^menu:(chat|image|models|fresh|stats|help|admin|users|test|adminModels|back)$/, async ctx => {
   await ctx.answerCbQuery();
   const action = ctx.match[1];
   const labels = {
     chat: MENU.chat, image: MENU.image, models: MENU.models, fresh: MENU.fresh,
     stats: MENU.stats, help: MENU.help, admin: MENU.admin, users: MENU.users,
-    test: MENU.test, adminModels: MENU.adminModels, back: MENU.back,
-    generateImage: MENU.generateImage, editImage: MENU.editImage, generateVideo: MENU.generateVideo
+    test: MENU.test, adminModels: MENU.adminModels, back: MENU.back
   };
   return handleText(ctx, labels[action]);
 });
