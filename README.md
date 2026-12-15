@@ -15,11 +15,13 @@ Node.js 20+ Telegram bot using FreeModel's OpenAI-compatible API.
 | `FREEMODEL_BASE_URL` | `https://freemodel.in/v1` |
 | `FREEMODEL_MODEL` | `deepseek-v4.1-flash-1017` or an exact available model ID |
 | `ADMIN_ID` | `8311162750` |
+| `REQUIRED_CHANNEL_ID` | `@panelreza` (required channel; bot must be an admin there) |
+| `REQUIRED_CHANNEL_URL` | `https://t.me/panelreza` |
 | `MAX_HISTORY_MESSAGES` | `20` (optional) |
 | `MAX_OUTPUT_TOKENS` | `1200` (optional) |
 | `SYSTEM_PROMPT` | Optional assistant instructions |
 
-Use Node.js 20 or newer. Restart the service after changing environment variables or updating the repository.
+Use Node.js 20 or newer. Restart the service after changing environment variables or updating the repository. Add the bot as an administrator in `@panelreza` so Telegram allows it to verify members.
 
 ## Features
 
@@ -29,6 +31,7 @@ Use Node.js 20 or newer. Restart the service after changing environment variable
 - Text conversations with short in-memory conversation history.
 - Photo analysis using OpenAI-compatible `image_url` input. The selected model must support vision/image input.
 - Admin panel with API test, model list and usage counters.
+- Mandatory membership check for `@panelreza` before bot features are used, with join and re-check buttons.
 - Admin commands to block and unblock Telegram user IDs.
 - API key is never printed in logs or included in source files.
 
