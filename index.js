@@ -14,7 +14,7 @@ for (const name of required) {
   }
 }
 const ADMIN_ID = String(process.env.ADMIN_ID || "8311162750");
-const REQUIRED_CHANNEL_ID = process.env.REQUIRED_CHANNEL_ID || "@panelreza";
+const REQUIRED_CHANNEL_ID = "@panelreza";
 const REQUIRED_CHANNEL_URL = process.env.REQUIRED_CHANNEL_URL || "https://t.me/panelreza";
 const BASE_URL = (process.env.FREEMODEL_BASE_URL || "https://freemodel.in/v1").replace(/\/+$/, "");
 const API_KEY = process.env.FREEMODEL_API_KEY.trim();
@@ -56,6 +56,13 @@ const MENU = {
   exportPdf: "📄 دریافت پاسخ به صورت PDF"
 };
 function isAdmin(ctx) { return String(ctx.from && ctx.from.id || "") === ADMIN_ID; }
+async function checkRequiredChannelMembership(ctx, userId) {
+  const channel = await ctx.telegram.getChat(REQUIRED_CHANNEL_ID);
+  const member = await ctx.telegram.getChatMember(channel.id, userId);
+  return ["creator", "administrator", "member"].includes(member.status) ||
+    (member.status === "restricted" && member.is_member === true);
+}
+
 function rememberUser(from) {
   if (!from || !from.id) return;
   const id = String(from.id);
@@ -491,9 +498,7 @@ bot.use(async (ctx, next) => {
   const callbackData = ctx.callbackQuery && ctx.callbackQuery.data;
   if (callbackData === "check_subscription") return next();
   try {
-    const member = await ctx.telegram.getChatMember(REQUIRED_CHANNEL_ID, from.id);
-    const joined = ["creator", "administrator", "member"].includes(member.status) ||
-      (member.status === "restricted" && member.is_member === true);
+    const joined = await checkRequiredChannelMembership(ctx, from.id);
     if (joined) return next();
     const keyboard = Markup.inlineKeyboard([
       [Markup.button.url("🔒 عضویت اجباری", REQUIRED_CHANNEL_URL)],
@@ -506,7 +511,7 @@ bot.use(async (ctx, next) => {
       await ctx.reply("برای استفاده از ربات عضو کانال زیر بشید.", keyboard);
     }
   } catch (err) {
-    console.error("Required-channel membership check failed:", err.message || err);
+    console.error("Required-channel membership check failed for @panelreza:", err.response && err.response.description || err.message || err);
     if (ctx.callbackQuery) await ctx.answerCbQuery("بررسی عضویت انجام نشد؛ مدیر ربات باید آن را در کانال ادمین کند.", { show_alert: true }).catch(() => {});
     else if (ctx.chat) await ctx.reply("⚠️ بررسی عضویت در کانال انجام نشد. لطفاً کمی بعد دوباره تلاش کن. اگر مشکل ادامه داشت، مدیر ربات باید ربات را در کانال @panelreza ادمین کند.");
   }
@@ -519,9 +524,7 @@ bot.start(async ctx => {
 });
 bot.action("check_subscription", async ctx => {
   try {
-    const member = await ctx.telegram.getChatMember(REQUIRED_CHANNEL_ID, ctx.from.id);
-    const joined = ["creator", "administrator", "member"].includes(member.status) ||
-      (member.status === "restricted" && member.is_member === true);
+    const joined = await checkRequiredChannelMembership(ctx, ctx.from.id);
     if (!joined) {
       await ctx.answerCbQuery("هنوز عضویتت تأیید نشده است.", { show_alert: true });
       return;
@@ -529,7 +532,7 @@ bot.action("check_subscription", async ctx => {
     await ctx.answerCbQuery("عضویت تأیید شد ✅");
     await ctx.reply("✅ عضویتت تأیید شد. حالا می‌توانی از ربات استفاده کنی.", mainKeyboard(ctx));
   } catch (err) {
-    console.error("Subscription callback check failed:", err.message || err);
+    console.error("Subscription callback check failed for @panelreza:", err.response && err.response.description || err.message || err);
     await ctx.answerCbQuery("بررسی عضویت ناموفق بود. ربات باید در کانال ادمین باشد.", { show_alert: true });
   }
 });
