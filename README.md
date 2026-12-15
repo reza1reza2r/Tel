@@ -14,8 +14,6 @@ Node.js 20+ Telegram bot using FreeModel's OpenAI-compatible API.
 | `FREEMODEL_API_KEY` | FreeModel API key (keep private) |
 | `FREEMODEL_BASE_URL` | `https://freemodel.in/v1` |
 | `FREEMODEL_MODEL` | `deepseek-v4.1-flash-1017` or an exact available model ID |
-| `BAI_API_KEY` | Optional B.AI API key; set the newly rotated key here, never in GitHub |
-| `BAI_BASE_URL` | `https://api.b.ai/v1` (optional; default shown) |
 | `ADMIN_ID` | `8311162750` |
 | `REQUIRED_CHANNEL_ID` | `@panelreza` (required channel; bot must be an admin there) |
 | `REQUIRED_CHANNEL_URL` | `https://t.me/panelreza` |
@@ -28,8 +26,7 @@ Use Node.js 20 or newer. Restart the service after changing environment variable
 ## Features
 
 - Inline Telegram menu for chat, image analysis, model selection, new chat, stats and help.
-- Loads available model IDs from both FreeModel and B.AI `/models` endpoints when `BAI_API_KEY` is configured.
-- Shows both providers' models together in the same model menu; selected model routes to its own provider.
+- Loads available model IDs from FreeModel's `/models` endpoint.
 - Per-user model selection (stored in memory).
 - Text conversations with short in-memory conversation history.
 - Photo analysis using OpenAI-compatible `image_url` input. The selected model must support vision/image input.
@@ -51,9 +48,4 @@ Use Node.js 20 or newer. Restart the service after changing environment variable
 
 ## Notes
 
-Conversation history, selected models and blocked-user records are held in RAM. They reset when the process restarts. Telegram inline keyboards support buttons but not custom CSS, blur or true transparent glass effects. Image analysis depends on the selected model supporting vision and the provider accepting image URLs in chat completions.
-
-
-## B.AI media and decision tools
-
-When `BAI_API_KEY` is configured, the Telegram menu provides image generation, image editing, video generation, and structured decision analysis through the B.AI endpoints `/images/generations`, `/images/edits`, `/videos`, and `/decisions`. Video is delivered automatically when the create response includes a direct video URL; if B.AI returns only an asynchronous task ID, a status/download endpoint is needed for automatic retrieval.
+Conversation history, selected models and blocked-user records are held in RAM. They reset when the process restarts. Telegram inline keyboards support buttons but not custom CSS, blur or true transparent glass effects. Image analysis depends on the selected FreeModel model supporting vision and the provider accepting image URLs in chat completions.
