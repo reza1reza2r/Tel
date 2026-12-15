@@ -496,14 +496,14 @@ bot.use(async (ctx, next) => {
       (member.status === "restricted" && member.is_member === true);
     if (joined) return next();
     const keyboard = Markup.inlineKeyboard([
-      [Markup.button.url("📢 عضویت در کانال", REQUIRED_CHANNEL_URL)],
+      [Markup.button.url("🔒 عضویت اجباری", REQUIRED_CHANNEL_URL)],
       [Markup.button.callback("✅ بررسی عضویت", "check_subscription")]
     ]);
     if (ctx.callbackQuery) {
       await ctx.answerCbQuery("ابتدا در کانال عضو شو.", { show_alert: true });
       if (ctx.callbackQuery.message) await ctx.reply("🔒 برای استفاده از ربات، ابتدا در کانال ما عضو شو و سپس دکمه بررسی عضویت را بزن.", keyboard);
     } else if (ctx.chat) {
-      await ctx.reply("🔒 استفاده از ربات فقط پس از عضویت در کانال امکان‌پذیر است.\n\n۱) ابتدا عضو کانال شو.\n۲) سپس روی «بررسی عضویت» بزن.", keyboard);
+      await ctx.reply("🔒 عضویت اجباری\nبرای استفاده از ربات، ابتدا در کانال عضو شو.\n\n۱) ابتدا عضو کانال شو.\n۲) سپس روی «بررسی عضویت» بزن.", keyboard);
     }
   } catch (err) {
     console.error("Required-channel membership check failed:", err.message || err);
