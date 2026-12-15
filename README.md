@@ -1,6 +1,6 @@
-# FreeModel Telegram AI Bot
+# Telegram AI Bot
 
-Node.js 20+ Telegram bot using FreeModel's OpenAI-compatible API.
+Node.js 20+ Telegram bot with selectable FreeModel and Gonka OpenAI-compatible AI providers.
 
 ## Wispbyte setup
 
@@ -12,9 +12,11 @@ Node.js 20+ Telegram bot using FreeModel's OpenAI-compatible API.
 |---|---|
 | `BOT_TOKEN` | Telegram bot token |
 | `FREEMODEL_API_KEY` | FreeModel API key (keep private) |
-| `KLING_API_KEY` | Kling AI API Key (keep private; optional until Kling features are used) |
 | `FREEMODEL_BASE_URL` | `https://freemodel.in/v1` |
 | `FREEMODEL_MODEL` | `deepseek-v4.1-flash-1017` or an exact available model ID |
+| `GONKA_API_KEY` | Gonka API key (keep private; required to enable Gonka) |
+| `GONKA_BASE_URL` | `https://gonka-api.org/v1` |
+| `GONKA_MODEL` | `zai-org/GLM-5.3-Flash` or an exact model ID from `/models` |
 | `ADMIN_ID` | `8311162750` |
 | `REQUIRED_CHANNEL_ID` | `@panelreza` (required channel; bot must be an admin there) |
 | `REQUIRED_CHANNEL_URL` | `https://t.me/panelreza` |
@@ -26,16 +28,16 @@ Use Node.js 20 or newer. Restart the service after changing environment variable
 
 ## Features
 
-- Inline Telegram menu for chat, image analysis, model selection, new chat, stats and help.
-- Loads available model IDs from FreeModel's `/models` endpoint.
+- Switch between FreeModel and Gonka from the main menu.
+- Loads and caches available model IDs separately for each provider from its `/models` endpoint.
+- Gonka integration uses `https://gonka-api.org/v1`, Bearer authentication, and OpenAI-compatible `/chat/completions` requests.
 - Per-user model selection (stored in memory).
 - Text conversations with short in-memory conversation history.
 - Photo analysis using OpenAI-compatible `image_url` input. The selected model must support vision/image input.
-- Kling AI integration using `KLING_API_KEY` and Bearer authentication: text-to-video, image-to-video, text-to-image and image-to-image editing. Kling tasks are polled and generated files are sent back to Telegram.
 - Admin panel with API test, model list and usage counters.
 - Mandatory membership check for `@panelreza` before bot features are used, with join and re-check buttons.
 - Admin commands to block and unblock Telegram user IDs.
-- API key is never printed in logs or included in source files.
+- API keys are never printed in logs or included in source files.
 
 ## Telegram commands
 
@@ -50,4 +52,4 @@ Use Node.js 20 or newer. Restart the service after changing environment variable
 
 ## Notes
 
-Conversation history, selected models and blocked-user records are held in RAM. They reset when the process restarts. Telegram inline keyboards support buttons but not custom CSS, blur or true transparent glass effects. Image analysis depends on the selected FreeModel model supporting vision and the provider accepting image URLs in chat completions. Kling generation uses the Singapore API domain `https://api-singapore.klingai.com`; image/video tasks are asynchronous and output URLs should be downloaded promptly (Kling retains generated outputs for a limited period). Kling API usage may consume paid credits/resources.
+Conversation history, selected models and blocked-user records are held in RAM. They reset when the process restarts. Telegram reply keyboards support buttons but not custom CSS, blur or true transparent glass effects. Image analysis depends on the selected provider/model supporting vision and accepting image URLs in chat completions. Gonka API usage is billed according to the provider's current balance and pricing. This integration provides chat and image analysis, not video or image generation.
