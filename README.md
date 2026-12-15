@@ -12,6 +12,7 @@ Node.js 20+ Telegram bot using FreeModel's OpenAI-compatible API.
 |---|---|
 | `BOT_TOKEN` | Telegram bot token |
 | `FREEMODEL_API_KEY` | FreeModel API key (keep private) |
+| `KLING_API_KEY` | Kling AI API Key (keep private; optional until Kling features are used) |
 | `FREEMODEL_BASE_URL` | `https://freemodel.in/v1` |
 | `FREEMODEL_MODEL` | `deepseek-v4.1-flash-1017` or an exact available model ID |
 | `ADMIN_ID` | `8311162750` |
@@ -30,6 +31,7 @@ Use Node.js 20 or newer. Restart the service after changing environment variable
 - Per-user model selection (stored in memory).
 - Text conversations with short in-memory conversation history.
 - Photo analysis using OpenAI-compatible `image_url` input. The selected model must support vision/image input.
+- Kling AI integration using `KLING_API_KEY` and Bearer authentication: text-to-video, image-to-video, text-to-image and image-to-image editing. Kling tasks are polled and generated files are sent back to Telegram.
 - Admin panel with API test, model list and usage counters.
 - Mandatory membership check for `@panelreza` before bot features are used, with join and re-check buttons.
 - Admin commands to block and unblock Telegram user IDs.
@@ -48,4 +50,4 @@ Use Node.js 20 or newer. Restart the service after changing environment variable
 
 ## Notes
 
-Conversation history, selected models and blocked-user records are held in RAM. They reset when the process restarts. Telegram inline keyboards support buttons but not custom CSS, blur or true transparent glass effects. Image analysis depends on the selected FreeModel model supporting vision and the provider accepting image URLs in chat completions.
+Conversation history, selected models and blocked-user records are held in RAM. They reset when the process restarts. Telegram inline keyboards support buttons but not custom CSS, blur or true transparent glass effects. Image analysis depends on the selected FreeModel model supporting vision and the provider accepting image URLs in chat completions. Kling generation uses the Singapore API domain `https://api-singapore.klingai.com`; image/video tasks are asynchronous and output URLs should be downloaded promptly (Kling retains generated outputs for a limited period). Kling API usage may consume paid credits/resources.
