@@ -18,6 +18,9 @@ const REQUIRED_CHANNEL_ID = "@panelreza";
 const REQUIRED_CHANNEL_URL = process.env.REQUIRED_CHANNEL_URL || "https://t.me/panelreza";
 const BASE_URL = (process.env.FREEMODEL_BASE_URL || "https://freemodel.in/v1").replace(/\/+$/, "");
 const API_KEY = process.env.FREEMODEL_API_KEY.trim();
+const BAI_BASE_URL = (process.env.BAI_BASE_URL || "https://api.b.ai/v1").replace(/\/+$/, "");
+const BAI_API_KEY = (process.env.BAI_API_KEY || "").trim();
+const BAI_MODEL_PREFIX = "B.AI: ";
 const DEFAULT_MODEL = process.env.FREEMODEL_MODEL || "deepseek-v4.1-flash-1017";
 const MAX_HISTORY = Math.max(4, Number(process.env.MAX_HISTORY_MESSAGES || 20));
 const MAX_OUTPUT_TOKENS = Math.max(100, Number(process.env.MAX_OUTPUT_TOKENS || 1200));
@@ -189,10 +192,13 @@ function errorInfo(body, status) {
   return { status, type: e.type || "unknown_error", code: e.code || "unknown_code",
     message: e.message || (typeof body === "string" ? body : "HTTP " + status) };
 }
-async function apiRequest(path, options) {
-  const response = await fetch(BASE_URL + path, {
+async function apiRequest(path, options, provider) {
+  const useBai = provider === "bai";
+  const baseUrl = useBai ? BAI_BASE_URL : BASE_URL;
+  const key = useBai ? BAI_API_KEY : API_KEY;
+  const response = await fetch(baseUrl + path, {
     ...(options || {}),
-    headers: { Authorization: "Bearer " + API_KEY, "Content-Type": "application/json",
+    headers: { Authorization: "Bearer " + key, "Content-Type": "application/json",
       Accept: "application/json", ...((options && options.headers) || {}) },
     signal: AbortSignal.timeout(300000)
   });
@@ -208,19 +214,40 @@ async function apiRequest(path, options) {
 }
 async function fetchModels(force) {
   if (!force && modelList.length && Date.now() - lastModelFetch < 300000) return modelList;
-  const data = await apiRequest("/models", { method: "GET" });
-  const items = Array.isArray(data.data) ? data.data : (Array.isArray(data.models) ? data.models : []);
-  modelList = items.map(x => typeof x === "string" ? x : (x.id || x.name)).filter(Boolean);
+  const combined = [];
+  try {
+    const data = await apiRequest("/models", { method: "GET" }, "freemodel");
+    const items = Array.isArray(data.data) ? data.data : (Array.isArray(data.models) ? data.models : []);
+    combined.push(...items.map(x => typeof x === "string" ? x : (x.id || x.name)).filter(Boolean));
+  } catch (err) {
+    console.error("FreeModel model-list request failed:", errorText(err));
+  }
+  if (BAI_API_KEY) {
+    try {
+      const data = await apiRequest("/models", { method: "GET" }, "bai");
+      const items = Array.isArray(data.data) ? data.data : (Array.isArray(data.models) ? data.models : []);
+      combined.push(...items.map(x => typeof x === "string" ? x : (x.id || x.name))
+        .filter(Boolean).map(id => BAI_MODEL_PREFIX + id));
+    } catch (err) {
+      console.error("B.AI model-list request failed:", errorText(err));
+    }
+  }
+  modelList = combined;
   lastModelFetch = Date.now();
+  if (!modelList.length) throw new Error("از هیچ‌کدام از سرویس‌های FreeModel و B.AI مدلی دریافت نشد.");
   return modelList;
 }
 async function askModel(messages, model) {
+  const selected = model || DEFAULT_MODEL;
+  const useBai = selected.startsWith(BAI_MODEL_PREFIX);
+  const modelId = useBai ? selected.slice(BAI_MODEL_PREFIX.length) : selected;
+  if (useBai && !BAI_API_KEY) throw new Error("کلید B.AI در تنظیمات سرور ثبت نشده است.");
   const data = await apiRequest("/chat/completions", {
     method: "POST",
-    body: JSON.stringify({ model: model || DEFAULT_MODEL,
+    body: JSON.stringify({ model: modelId,
       messages: [{ role: "system", content: SYSTEM_PROMPT }].concat(messages),
       max_tokens: MAX_OUTPUT_TOKENS })
-  });
+  }, useBai ? "bai" : "freemodel");
   const content = data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
   if (typeof content === "string") return content;
   if (Array.isArray(content)) return content.map(x => x.text || "").join("");
@@ -231,9 +258,9 @@ function errorText(err) {
     return "زمان پاسخ‌گویی سرویس هوش مصنوعی بیش از حد طول کشید. مهلت انتظار را افزایش دادم؛ لطفاً دوباره تلاش کن.";
   }
   let s = "HTTP: " + (err.status || "نامشخص") + "\nپیام: " + (err.message || "خطای نامشخص");
-  if (err.status === 401) s += "\nکلید FreeModel را بررسی کن.";
-  if (err.status === 402) s += "\nاعتبار حساب FreeModel را بررسی کن.";
-  if (err.status === 403) s += "\nدسترسی models:read و inference را بررسی کن.";
+  if (err.status === 401) s += "\nکلید API سرویس انتخاب‌شده را بررسی کن.";
+  if (err.status === 402) s += "\nاعتبار حساب سرویس انتخاب‌شده را بررسی کن.";
+  if (err.status === 403) s += "\nدسترسی مدل و وضعیت حساب سرویس انتخاب‌شده را بررسی کن.";
   if (err.status === 429) s += "\nمحدودیت درخواست؛ کمی بعد دوباره تلاش کن.";
   return s;
 }
@@ -476,12 +503,15 @@ async function handlePhoto(ctx) {
   }
 }
 async function runApiTest(ctx) {
-  await ctx.reply("در حال بررسی اتصال FreeModel...");
+  await ctx.reply("در حال بررسی سرویس‌های هوش مصنوعی...");
   try {
     const models = await fetchModels(true);
+    const freeCount = models.filter(x => !x.startsWith(BAI_MODEL_PREFIX)).length;
+    const baiCount = models.filter(x => x.startsWith(BAI_MODEL_PREFIX)).length;
     const answer = await askModel([{ role: "user", content: "Reply with exactly: API_OK" }], DEFAULT_MODEL);
-    await ctx.reply("✅ اتصال API موفق است.\nتعداد مدل‌ها: " + models.length +
-      "\nمدل پیش‌فرض موجود: " + models.includes(DEFAULT_MODEL) + "\nپاسخ آزمایشی: " + answer, adminKeyboard());
+    await ctx.reply("✅ تست FreeModel موفق بود.\nمدل‌های FreeModel: " + freeCount +
+      "\nمدل‌های B.AI: " + baiCount + "\nمدل پیش‌فرض موجود: " + models.includes(DEFAULT_MODEL) +
+      "\nپاسخ آزمایشی: " + answer, adminKeyboard());
   } catch (err) {
     console.error("API test failed:", errorText(err));
     await ctx.reply("❌ تست API ناموفق بود:\n" + errorText(err), adminKeyboard());
@@ -609,12 +639,13 @@ bot.catch(err => console.error("Telegram bot error:", err.message || err));
   loadUsers();
   console.log("Starting Telegram AI bot...");
   console.log("FreeModel endpoint: " + BASE_URL);
+  console.log("B.AI endpoint: " + BAI_BASE_URL + "; configured=" + Boolean(BAI_API_KEY));
   console.log("Default model: " + DEFAULT_MODEL);
-  console.log("API key: [hidden]");
+  console.log("API keys: [hidden]");
   try {
     const models = await fetchModels(true);
-    console.log("FreeModel models endpoint OK; model count=" + models.length +
-      "; default found=" + models.includes(DEFAULT_MODEL));
+    console.log("Combined model list OK; model count=" + models.length +
+      "; B.AI configured=" + Boolean(BAI_API_KEY) + "; default found=" + models.includes(DEFAULT_MODEL));
   } catch (err) { console.error("Startup FreeModel check failed:", errorText(err)); }
   await bot.launch();
   console.log("Telegram bot is running.");
