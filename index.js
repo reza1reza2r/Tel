@@ -18,6 +18,8 @@ const REQUIRED_CHANNEL_ID = "@panelreza";
 const REQUIRED_CHANNEL_URL = process.env.REQUIRED_CHANNEL_URL || "https://t.me/panelreza";
 const BASE_URL = (process.env.FREEMODEL_BASE_URL || "https://freemodel.in/v1").replace(/\/+$/, "");
 const API_KEY = process.env.FREEMODEL_API_KEY.trim();
+const KLING_API_KEY = (process.env.KLING_API_KEY || "").trim();
+const KLING_BASE_URL = "https://api-singapore.klingai.com";
 const DEFAULT_MODEL = process.env.FREEMODEL_MODEL || "deepseek-v4.1-flash-1017";
 const MAX_HISTORY = Math.max(4, Number(process.env.MAX_HISTORY_MESSAGES || 20));
 const MAX_OUTPUT_TOKENS = Math.max(100, Number(process.env.MAX_OUTPUT_TOKENS || 1200));
@@ -53,7 +55,11 @@ const MENU = {
   users: "👥 مدیریت کاربران",
   userSearch: "🔎 جستجو با شناسه",
   userBack: "↩️ بازگشت به مدیریت",
-  exportPdf: "📄 دریافت پاسخ به صورت PDF"
+  exportPdf: "📄 دریافت پاسخ به صورت PDF",
+  klingTextVideo: "🎬 ساخت ویدئو از متن",
+  klingImageVideo: "🖼 تبدیل عکس به ویدئو",
+  klingImage: "🎨 ساخت تصویر با هوش مصنوعی",
+  klingEdit: "🪄 ویرایش تصویر با هوش مصنوعی"
 };
 function isAdmin(ctx) { return String(ctx.from && ctx.from.id || "") === ADMIN_ID; }
 async function checkRequiredChannelMembership(ctx, userId) {
@@ -151,7 +157,9 @@ function mainKeyboard(ctx) {
     [MENU.chat, MENU.image],
     [MENU.models, MENU.fresh],
     [MENU.stats, MENU.help],
-    [MENU.exportPdf]
+    [MENU.exportPdf],
+    [MENU.klingTextVideo, MENU.klingImageVideo],
+    [MENU.klingImage, MENU.klingEdit]
   ];
   if (isAdmin(ctx)) rows.push([MENU.admin]);
   return Markup.keyboard(rows).resize().persistent();
@@ -254,10 +262,112 @@ async function showModels(ctx, page) {
   await ctx.reply("🧠 یکی از مدل‌های زیر را از منوی پایین انتخاب کن.\nمدل فعلی: " + getModel(ctx.from.id) +
     "\nصفحه " + (p + 1) + " از " + pages, modelKeyboard(p));
 }
+function klingTaskId(data) {
+  return data && data.data && (data.data.id || data.data.task_id) || data && (data.task_id || data.id);
+}
+async function klingRequest(endpoint, options) {
+  if (!KLING_API_KEY) throw new Error("کلید Kling تنظیم نشده است. متغیر KLING_API_KEY را در Wispbyte اضافه کن.");
+  const response = await fetch(KLING_BASE_URL + endpoint, {
+    ...(options || {}),
+    headers: { Authorization: "Bearer " + KLING_API_KEY, "Content-Type": "application/json",
+      Accept: "application/json", ...((options && options.headers) || {}) },
+    signal: AbortSignal.timeout(90000)
+  });
+  const raw = await response.text();
+  let data;
+  try { data = raw ? JSON.parse(raw) : {}; } catch (_) { data = { message: raw.slice(0, 1000) }; }
+  if (!response.ok || (typeof data.code === "number" && data.code !== 0))
+    throw new Error("Kling API HTTP " + response.status + ": " + (data.message || "خطای سرویس"));
+  return data;
+}
+async function waitForKlingTask(ctx, taskId, type) {
+  if (!taskId) throw new Error("شناسه کار Kling از پاسخ API دریافت نشد.");
+  await ctx.reply("⏳ درخواست ثبت شد. شناسه: " + taskId + "\nساخت ممکن است چند دقیقه طول بکشد؛ نتیجه را همین‌جا می‌فرستم.");
+  for (let attempt = 0; attempt < 36; attempt++) {
+    await new Promise(resolve => setTimeout(resolve, 10000));
+    const data = await klingRequest("/tasks?task_ids=" + encodeURIComponent(taskId), { method: "GET" });
+    const task = Array.isArray(data.data) ? data.data[0] :
+      (data.data && Array.isArray(data.data.result) ? data.data.result[0] : data.data);
+    if (!task) continue;
+    if (task.status === "failed") throw new Error(task.message || "ساخت محتوا در Kling ناموفق بود.");
+    if (task.status === "succeeded") {
+      const output = (task.outputs || []).find(x => x.type === type) || (task.outputs || [])[0];
+      if (!output || !output.url) throw new Error("لینک خروجی در پاسخ Kling وجود ندارد.");
+      const fileResponse = await fetch(output.url, { signal: AbortSignal.timeout(120000) });
+      if (!fileResponse.ok) throw new Error("دانلود خروجی از Kling ناموفق بود: HTTP " + fileResponse.status);
+      const buffer = Buffer.from(await fileResponse.arrayBuffer());
+      if (type === "video") await ctx.replyWithVideo({ source: buffer, filename: "kling-video.mp4" }, { caption: "🎬 ویدئوی ساخته‌شده با Kling AI" });
+      else await ctx.replyWithPhoto({ source: buffer, filename: "kling-image.png" }, { caption: "🎨 تصویر ساخته‌شده با Kling AI" });
+      return;
+    }
+  }
+  await ctx.reply("⏳ ساخت هنوز تمام نشده است. شناسه درخواست: " + taskId + "\nکمی بعد دوباره تلاش کن؛ لینک خروجی در پنل Kling قابل پیگیری است.");
+}
+async function klingTextToVideo(ctx, prompt) {
+  await ctx.reply("🎬 در حال ارسال درخواست ساخت ویدئو به Kling...");
+  const data = await klingRequest("/text-to-video/kling-4.0", { method: "POST",
+    body: JSON.stringify({ prompt, settings: { resolution: "1080p", aspect_ratio: "16:9", duration: 5, audio: "off", multi_shot: false },
+      options: { watermark_info: { enabled: false } } }) });
+  await waitForKlingTask(ctx, klingTaskId(data), "video");
+}
+async function klingImageToVideo(ctx, prompt, buffer) {
+  await ctx.reply("🖼 در حال ارسال عکس و درخواست ساخت ویدئو به Kling...");
+  const data = await klingRequest("/image-to-video/kling-4.0", { method: "POST",
+    body: JSON.stringify({ contents: [{ type: "prompt", text: prompt || "Animate this image naturally with cinematic motion." },
+      { type: "first_frame", url: "data:image/jpeg;base64," + buffer.toString("base64") }],
+      settings: { resolution: "1080p", duration: 5, audio: "off", multi_shot: false },
+      options: { watermark_info: { enabled: false } } }) });
+  await waitForKlingTask(ctx, klingTaskId(data), "video");
+}
+async function klingTextToImage(ctx, prompt) {
+  await ctx.reply("🎨 در حال ساخت تصویر با Kling...");
+  const data = await klingRequest("/image-generation/kling-4.0", { method: "POST",
+    body: JSON.stringify({ contents: [{ type: "prompt", text: prompt }],
+      settings: { result_type: "single", n: 1, resolution: "2k", aspect_ratio: "auto" },
+      options: { watermark_info: { enabled: false } } }) });
+  await waitForKlingTask(ctx, klingTaskId(data), "image");
+}
+async function klingImageEdit(ctx, prompt, buffer) {
+  await ctx.reply("🪄 در حال ویرایش تصویر با Kling...");
+  const data = await klingRequest("/image-generation/kling-4.0", { method: "POST",
+    body: JSON.stringify({ contents: [{ type: "prompt", text: prompt || "Improve and creatively edit this image while preserving its main subject." },
+      { type: "refer_image", url: "data:image/jpeg;base64," + buffer.toString("base64"), id: "source" }],
+      settings: { result_type: "single", n: 1, resolution: "2k", aspect_ratio: "auto" },
+      options: { watermark_info: { enabled: false } } }) });
+  await waitForKlingTask(ctx, klingTaskId(data), "image");
+}
 async function handleText(ctx, text) {
   const id = String(ctx.from.id);
   if (blocked.has(id) && !isAdmin(ctx)) return ctx.reply("دسترسی شما به ربات مسدود شده است.", mainKeyboard(ctx));
 
+  const activeKlingState = userStates.get(id);
+  if (text === MENU.klingTextVideo) {
+    userStates.set(id, { mode: "kling-text-video" });
+    return ctx.reply("🎬 توضیح ویدئویی را که می‌خواهی بسازم ارسال کن:", mainKeyboard(ctx));
+  }
+  if (text === MENU.klingImageVideo) {
+    userStates.set(id, { mode: "kling-image-video" });
+    return ctx.reply("🖼 عکس را بفرست و در Caption توضیح حرکت دلخواهت را بنویس.", mainKeyboard(ctx));
+  }
+  if (text === MENU.klingImage) {
+    userStates.set(id, { mode: "kling-image" });
+    return ctx.reply("🎨 توضیح تصویر دلخواهت را بنویس:", mainKeyboard(ctx));
+  }
+  if (text === MENU.klingEdit) {
+    userStates.set(id, { mode: "kling-edit-image" });
+    return ctx.reply("🪄 عکس را همراه با توضیح تغییرات در Caption ارسال کن.", mainKeyboard(ctx));
+  }
+  if (activeKlingState && ["kling-text-video", "kling-image"].includes(activeKlingState.mode)) {
+    userStates.delete(id);
+    try {
+      if (activeKlingState.mode === "kling-text-video") await klingTextToVideo(ctx, text);
+      else await klingTextToImage(ctx, text);
+    } catch (err) {
+      console.error("Kling generation error:", err.message || err);
+      await ctx.reply("❌ درخواست Kling انجام نشد:\n" + (err.message || "خطای نامشخص"), mainKeyboard(ctx));
+    }
+    return;
+  }
   // Reply-keyboard menu actions
   if (text === MENU.back) {
     userStates.delete(id);
@@ -444,6 +554,23 @@ async function handlePhoto(ctx) {
   const photoVariants = photos.slice().reverse();
   if (!photoVariants.length) return ctx.reply("عکسی دریافت نشد.", mainKeyboard(ctx));
   const caption = ctx.message.caption || "این تصویر را با جزئیات توصیف و تحلیل کن.";
+  const state = userStates.get(id);
+  if (state && ["kling-image-video", "kling-edit-image"].includes(state.mode)) {
+    try {
+      const link = await ctx.telegram.getFileLink(photoVariants[0].file_id);
+      const response = await fetch(link.href, { signal: AbortSignal.timeout(60000) });
+      if (!response.ok) throw new Error("دانلود تصویر از تلگرام ناموفق بود.");
+      const buffer = Buffer.from(await response.arrayBuffer());
+      userStates.delete(id);
+      if (state.mode === "kling-image-video") await klingImageToVideo(ctx, ctx.message.caption || "", buffer);
+      else await klingImageEdit(ctx, ctx.message.caption || "", buffer);
+    } catch (err) {
+      userStates.delete(id);
+      console.error("Kling photo task error:", err.message || err);
+      await ctx.reply("❌ پردازش تصویر با Kling ناموفق بود:\n" + (err.message || "خطای نامشخص"), mainKeyboard(ctx));
+    }
+    return;
+  }
   await ctx.reply("🖼 تصویر دریافت شد؛ در حال تحلیل...");
   await ctx.sendChatAction("typing");
   try {
@@ -612,6 +739,7 @@ bot.catch(err => console.error("Telegram bot error:", err.message || err));
   loadUsers();
   console.log("Starting Telegram AI bot...");
   console.log("FreeModel endpoint: " + BASE_URL);
+  console.log("Kling API configured: " + Boolean(KLING_API_KEY));
   console.log("Default model: " + DEFAULT_MODEL);
   console.log("API key: [hidden]");
   try {
