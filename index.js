@@ -56,7 +56,11 @@ const MENU = {
   users: "👥 مدیریت کاربران",
   userSearch: "🔎 جستجو با شناسه",
   userBack: "↩️ بازگشت به مدیریت",
-  exportPdf: "📄 دریافت پاسخ به صورت PDF"
+  exportPdf: "📄 دریافت پاسخ به صورت PDF",
+  generateImage: "🎨 ساخت عکس",
+  editImage: "🪄 ویرایش عکس",
+  generateVideo: "🎬 ساخت ویدئو",
+  decision: "🧭 تصمیم‌گیری هوشمند"
 };
 function isAdmin(ctx) { return String(ctx.from && ctx.from.id || "") === ADMIN_ID; }
 async function checkRequiredChannelMembership(ctx, userId) {
@@ -154,7 +158,9 @@ function mainKeyboard(ctx) {
     [MENU.chat, MENU.image],
     [MENU.models, MENU.fresh],
     [MENU.stats, MENU.help],
-    [MENU.exportPdf]
+    [MENU.exportPdf],
+    [MENU.generateImage, MENU.editImage],
+    [MENU.generateVideo, MENU.decision]
   ];
   if (isAdmin(ctx)) rows.push([MENU.admin]);
   return Markup.keyboard(rows).resize().persistent();
@@ -237,6 +243,125 @@ async function fetchModels(force) {
   if (!modelList.length) throw new Error("از هیچ‌کدام از سرویس‌های FreeModel و B.AI مدلی دریافت نشد.");
   return modelList;
 }
+async function baiJsonRequest(endpoint, payload) {
+  if (!BAI_API_KEY) throw new Error("کلید B.AI در تنظیمات سرور ثبت نشده است.");
+  const response = await fetch(BAI_BASE_URL + endpoint, {
+    method: "POST",
+    headers: { Authorization: "Bearer " + BAI_API_KEY, "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(300000)
+  });
+  const raw = await response.text();
+  let data;
+  try { data = raw ? JSON.parse(raw) : {}; } catch (_) { data = { message: raw.slice(0, 1500) }; }
+  if (!response.ok) {
+    const err = errorInfo(data, response.status);
+    throw err;
+  }
+  return data;
+}
+function extractMediaUrl(data, kind) {
+  if (!data || typeof data !== "object") return "";
+  const keys = kind === "video"
+    ? ["video_url", "url", "output_url", "download_url"]
+    : ["url", "image_url", "output_url"];
+  for (const key of keys) if (typeof data[key] === "string" && /^https?:\/\//i.test(data[key])) return data[key];
+  if (Array.isArray(data.data)) {
+    for (const item of data.data) {
+      const found = extractMediaUrl(item, kind);
+      if (found) return found;
+    }
+  }
+  if (data.result && typeof data.result === "object") {
+    const found = extractMediaUrl(data.result, kind);
+    if (found) return found;
+  }
+  if (data.output && typeof data.output === "object") {
+    const found = extractMediaUrl(data.output, kind);
+    if (found) return found;
+  }
+  return "";
+}
+function extractImageBuffer(data) {
+  const item = Array.isArray(data && data.data) ? data.data[0] : data;
+  const encoded = item && (item.b64_json || item.base64 || item.image_base64);
+  if (typeof encoded === "string") return Buffer.from(encoded, "base64");
+  return null;
+}
+async function sendGeneratedImage(ctx, data, caption) {
+  const url = extractMediaUrl(data, "image");
+  if (url) return ctx.replyWithPhoto(url, { caption });
+  const buffer = extractImageBuffer(data);
+  if (buffer) return ctx.replyWithPhoto({ source: buffer, filename: "generated-image.png" }, { caption });
+  throw new Error("پاسخ API دریافت شد، اما لینک یا داده تصویری قابل ارسال در خروجی پیدا نشد: " + JSON.stringify(data).slice(0, 1200));
+}
+async function generateImageForUser(ctx, prompt) {
+  await ctx.reply("🎨 در حال ساخت تصویر با B.AI...");
+  await ctx.sendChatAction("upload_photo");
+  const data = await baiJsonRequest("/images/generations", {
+    background: "opaque", model: "gpt-image-2", moderation: "auto", n: 1,
+    output_format: "png", prompt, quality: "high", size: "1024x1024"
+  });
+  await sendGeneratedImage(ctx, data, "✨ تصویر ساخته شد.");
+}
+async function editImageForUser(ctx, photo, prompt) {
+  if (!BAI_API_KEY) throw new Error("کلید B.AI در تنظیمات سرور ثبت نشده است.");
+  await ctx.reply("🪄 عکس دریافت شد؛ در حال ویرایش با B.AI...");
+  await ctx.sendChatAction("upload_photo");
+  const link = await ctx.telegram.getFileLink(photo.file_id);
+  const sourceResponse = await fetch(link.href, { signal: AbortSignal.timeout(90000) });
+  if (!sourceResponse.ok) throw new Error("دریافت عکس از تلگرام ناموفق بود.");
+  const sourceBuffer = Buffer.from(await sourceResponse.arrayBuffer());
+  const form = new FormData();
+  form.append("model", "gpt-image-2");
+  form.append("n", "1");
+  form.append("prompt", prompt);
+  form.append("quality", "high");
+  form.append("size", "1024x1024");
+  form.append("image", new Blob([sourceBuffer], { type: "image/jpeg" }), "input.jpg");
+  const response = await fetch(BAI_BASE_URL + "/images/edits", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + BAI_API_KEY, Accept: "application/json" },
+    body: form,
+    signal: AbortSignal.timeout(300000)
+  });
+  const raw = await response.text();
+  let data;
+  try { data = raw ? JSON.parse(raw) : {}; } catch (_) { data = { message: raw.slice(0, 1500) }; }
+  if (!response.ok) throw errorInfo(data, response.status);
+  await sendGeneratedImage(ctx, data, "✅ ویرایش تصویر انجام شد.");
+}
+async function generateVideoForUser(ctx, prompt) {
+  await ctx.reply("🎬 درخواست ساخت ویدئو ارسال شد؛ ممکن است آماده‌شدن آن کمی زمان ببرد.");
+  await ctx.sendChatAction("upload_video");
+  const data = await baiJsonRequest("/videos", {
+    model: "seedance-2.0-mini",
+    content: [{ type: "text", text: prompt }],
+    duration: 4, resolution: "480p", ratio: "16:9",
+    generate_audio: true, watermark: false
+  });
+  const url = extractMediaUrl(data, "video");
+  if (url) return ctx.replyWithVideo(url, { caption: "🎬 ویدئوی ساخته‌شده با B.AI" });
+  const taskId = data && (data.id || data.task_id || data.request_id);
+  const details = JSON.stringify(data, null, 2).slice(0, 3000);
+  await ctx.reply("درخواست به B.AI ارسال شد، اما پاسخ فعلی لینک مستقیم ویدئو ندارد." +
+    (taskId ? "\nشناسه درخواست: " + taskId : "") +
+    "\n\nپاسخ API:\n" + details + "\n\nبرای دریافت خودکار ویدئو، در صورت ارائه endpoint وضعیت/دریافت از طرف B.AI باید مرحله پیگیری هم اضافه شود.");
+}
+async function runDecisionForUser(ctx, message) {
+  await ctx.reply("🧭 در حال بررسی و دسته‌بندی درخواست با B.AI...");
+  const data = await baiJsonRequest("/decisions", {
+    model: "jev-latest",
+    questions: {
+      category: { criteria: { delivery: "Delivery", other: null, payment: "Payment" },
+        instructions: "Choose the issue category.", type: "choice" },
+      needs_support: { instructions: "Does this require human support?", type: "noul" },
+      urgency: { criteria: ["Low", "Medium", "High"], instructions: "Rate urgency.", type: "score" }
+    },
+    state: { channel: "telegram", message }
+  });
+  await ctx.reply("🧭 نتیجه تصمیم‌گیری:\n" + JSON.stringify(data, null, 2).slice(0, 3500), mainKeyboard(ctx));
+}
 async function askModel(messages, model) {
   const selected = model || DEFAULT_MODEL;
   const useBai = selected.startsWith(BAI_MODEL_PREFIX);
@@ -300,6 +425,28 @@ async function handleText(ctx, text) {
     return ctx.reply("🔎 شناسه عددی تلگرام کاربر را ارسال کن:", Markup.keyboard([[MENU.userBack]]).resize().persistent());
   }
   const currentState = userStates.get(id);
+  if (currentState && currentState.mode === "generate-image-prompt") {
+    userStates.delete(id);
+    try { await generateImageForUser(ctx, text); }
+    catch (err) { console.error("B.AI image generation failed:", err); await ctx.reply("❌ ساخت عکس ناموفق بود:\n" + (err.status ? errorText(err) : (err.message || "خطای نامشخص")), mainKeyboard(ctx)); }
+    return;
+  }
+  if (currentState && currentState.mode === "edit-image-prompt") {
+    userStates.set(id, { mode: "edit-image-await-photo", prompt: text });
+    return ctx.reply("حالا عکس موردنظر را ارسال کن.", mainKeyboard(ctx));
+  }
+  if (currentState && currentState.mode === "generate-video-prompt") {
+    userStates.delete(id);
+    try { await generateVideoForUser(ctx, text); }
+    catch (err) { console.error("B.AI video generation failed:", err); await ctx.reply("❌ ساخت ویدئو ناموفق بود:\n" + (err.status ? errorText(err) : (err.message || "خطای نامشخص")), mainKeyboard(ctx)); }
+    return;
+  }
+  if (currentState && currentState.mode === "decision-prompt") {
+    userStates.delete(id);
+    try { await runDecisionForUser(ctx, text); }
+    catch (err) { console.error("B.AI decision failed:", err); await ctx.reply("❌ تصمیم‌گیری ناموفق بود:\n" + (err.status ? errorText(err) : (err.message || "خطای نامشخص")), mainKeyboard(ctx)); }
+    return;
+  }
   if (currentState && currentState.mode === "find-user") {
     if (!/^\d{5,20}$/.test(text.trim())) return ctx.reply("شناسه معتبر نیست. لطفاً فقط عدد شناسه تلگرام را بفرست یا بازگشت را بزن.");
     userStates.delete(id);
@@ -336,7 +483,27 @@ async function handleText(ctx, text) {
   }
   if (text === MENU.image) {
     userStates.set(id, { mode: "image" });
-    return ctx.reply("🖼 حالا عکس را ارسال کن. می‌توانی توضیح عکس را هم در Caption بنویسی.", mainKeyboard(ctx));
+    return ctx.reply("🖼 حالا عکس را ارسال کن تا تحلیلش کنم. می‌توانی توضیح را در Caption بنویسی.", mainKeyboard(ctx));
+  }
+  if (text === MENU.generateImage) {
+    if (!BAI_API_KEY) return ctx.reply("کلید B.AI در تنظیمات سرور ثبت نشده است.", mainKeyboard(ctx));
+    userStates.set(id, { mode: "generate-image-prompt" });
+    return ctx.reply("🎨 توضیح تصویری را که می‌خواهی ساخته شود بنویس:", mainKeyboard(ctx));
+  }
+  if (text === MENU.editImage) {
+    if (!BAI_API_KEY) return ctx.reply("کلید B.AI در تنظیمات سرور ثبت نشده است.", mainKeyboard(ctx));
+    userStates.set(id, { mode: "edit-image-prompt" });
+    return ctx.reply("🪄 ابتدا بنویس چه تغییری روی عکس انجام بدهم؛ سپس عکس را ارسال کن:", mainKeyboard(ctx));
+  }
+  if (text === MENU.generateVideo) {
+    if (!BAI_API_KEY) return ctx.reply("کلید B.AI در تنظیمات سرور ثبت نشده است.", mainKeyboard(ctx));
+    userStates.set(id, { mode: "generate-video-prompt" });
+    return ctx.reply("🎬 توضیح ویدئویی را که می‌خواهی ساخته شود بنویس:", mainKeyboard(ctx));
+  }
+  if (text === MENU.decision) {
+    if (!BAI_API_KEY) return ctx.reply("کلید B.AI در تنظیمات سرور ثبت نشده است.", mainKeyboard(ctx));
+    userStates.set(id, { mode: "decision-prompt" });
+    return ctx.reply("🧭 متن پیام یا مسئله‌ای را که باید دسته‌بندی و از نظر فوریت بررسی شود بفرست:", mainKeyboard(ctx));
   }
   if (text === MENU.models || text === MENU.adminModels) {
     try { return await showModels(ctx, 0); }
@@ -348,7 +515,7 @@ async function handleText(ctx, text) {
     return ctx.reply("🆕 تاریخچه گفت‌وگو پاک شد.", mainKeyboard(ctx));
   }
   if (text === MENU.help) {
-    return ctx.reply("ℹ️ راهنما\nپیام بفرست تا پاسخ بگیری.\nبرای تحلیل، عکس ارسال کن.\nاز «انتخاب مدل» مدل دلخواهت را انتخاب کن.\n«گفت‌وگوی جدید» تاریخچه را پاک می‌کند.", mainKeyboard(ctx));
+    return ctx.reply("ℹ️ راهنما\nپیام بفرست تا پاسخ بگیری.\n🖼 تحلیل عکس: عکس را برای بررسی بفرست.\n🎨 ساخت عکس: توضیح تصویر را بنویس.\n🪄 ویرایش عکس: دستور ویرایش را بنویس و سپس عکس را ارسال کن.\n🎬 ساخت ویدئو: توضیح ویدئو را بنویس.\n🧭 تصمیم‌گیری: متن را برای دسته‌بندی و سنجش فوریت ارسال کن.\nاز «مدل‌ها» مدل چت را انتخاب کن.", mainKeyboard(ctx));
   }
   if (text === MENU.stats) {
     if (!isAdmin(ctx)) return ctx.reply("📊 آمار کامل فقط برای مدیر فعال است.", mainKeyboard(ctx));
@@ -462,7 +629,19 @@ async function handleDocument(ctx) {
 async function handlePhoto(ctx) {
   const id = String(ctx.from.id);
   if (blocked.has(id) && !isAdmin(ctx)) return ctx.reply("دسترسی شما به ربات مسدود شده است.", mainKeyboard(ctx));
+  const pending = userStates.get(id);
   const photos = ctx.message.photo || [];
+  if (pending && pending.mode === "edit-image-await-photo") {
+    const photo = photos[photos.length - 1];
+    if (!photo) return ctx.reply("عکسی دریافت نشد.", mainKeyboard(ctx));
+    userStates.delete(id);
+    try { await editImageForUser(ctx, photo, pending.prompt); }
+    catch (err) {
+      console.error("B.AI image edit failed:", err);
+      await ctx.reply("❌ ویرایش عکس ناموفق بود:\n" + (err.status ? errorText(err) : (err.message || "خطای نامشخص")), mainKeyboard(ctx));
+    }
+    return;
+  }
   // Telegram photo sizes are ordered from smaller to larger. Try the clearest
   // version first, then fall back only when the provider rejects the payload size.
   const photoVariants = photos.slice().reverse();
