@@ -2,11 +2,9 @@ require("dotenv").config();
 const fs = require("fs");
 const path = require("path");
 const { Telegraf, Markup } = require("telegraf");
-const puppeteer = require("puppeteer-core");
-const chromium = require("@sparticuz/chromium");
+const PDFDocument = require("pdfkit");
+const bidi = require("bidi-shaper");
 const { marked } = require("marked");
-const katex = require("katex");
-const katexCss = fs.readFileSync(require.resolve("katex/dist/katex.min.css"), "utf8");
 const pdfParse = require("pdf-parse");
 const mammoth = require("mammoth");
 
@@ -430,131 +428,117 @@ async function handleText(ctx, text) {
     await ctx.reply("❌ خطا در دریافت پاسخ:\n" + errorText(err), mainKeyboard(ctx));
   }
 }
-function escapeHtml(value) {
-  return String(value).replace(/[&<>"']/g, ch => ({
-    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
-  })[ch]);
+function plainPdfText(value) {
+  return String(value || "")
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/\*\*(.*?)\*\*/g, "$1")
+    .replace(/__(.*?)__/g, "$1")
+    .replace(/\*(.*?)\*/g, "$1")
+    .replace(/_(.*?)_/g, "$1")
+    .replace(/~~(.*?)~~/g, "$1")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .trim();
 }
 
-function markdownToPdfHtml(content) {
-  const renderer = new marked.Renderer();
-  renderer.html = token => escapeHtml(token.text || "");
-  renderer.link = token => {
-    const href = /^(https?:|mailto:)/i.test(token.href || "") ? token.href : "#";
-    return '<a href="' + escapeHtml(href) + '">' + token.text + '</a>';
-  };
-  const mathExtension = {
-    name: "mathBlock",
-    level: "block",
-    start(src) { const i = src.indexOf("$$"); return i >= 0 ? i : undefined; },
-    tokenizer(src) {
-      const match = /^\$\$\s*\n?([\s\S]+?)\n?\$\$(?:\n|$)/.exec(src);
-      if (match) return { type: "mathBlock", raw: match[0], text: match[1].trim() };
-    },
-    renderer(token) {
-      try { return '<div class="math-block">' + katex.renderToString(token.text, { displayMode: true, throwOnError: false, output: "html" }) + '</div>'; }
-      catch (_) { return '<pre>' + escapeHtml(token.text) + '</pre>'; }
-    }
-  };
-  const mathInline = {
-    name: "mathInline",
-    level: "inline",
-    start(src) { const i = src.indexOf("$"); return i >= 0 ? i : undefined; },
-    tokenizer(src) {
-      const match = /^\$([^$\n]+)\$/.exec(src);
-      if (match) return { type: "mathInline", raw: match[0], text: match[1] };
-    },
-    renderer(token) {
-      try { return katex.renderToString(token.text, { throwOnError: false, output: "html" }); }
-      catch (_) { return escapeHtml(token.text); }
-    }
-  };
-  return marked.parse(String(content || "پاسخی دریافت نشد."), {
-    gfm: true, breaks: true, renderer, extensions: [mathExtension, mathInline]
-  });
-}
-
-function fontCss(weight) {
-  try {
-    const cssPath = require.resolve("@fontsource/vazirmatn/" + weight + ".css");
-    const folder = path.dirname(cssPath);
-    return fs.readFileSync(cssPath, "utf8").replace(/url\((['"]?)([^)'"]+)\1\)/g, (_, quote, url) => {
-      const absolute = path.resolve(folder, url);
-      return 'url("' + require("url").pathToFileURL(absolute).href + '")';
-    });
-  } catch (err) {
-    console.error("Could not load Vazirmatn font CSS:", err.message);
-    return "";
-  }
+function pdfVisualText(value) {
+  try { return bidi.render(String(value || ""), { direction: "auto" }); }
+  catch (_) { return String(value || ""); }
 }
 
 async function createPdf(content, title) {
-  let browser;
-  try {
-    const executablePath = await chromium.executablePath();
-    browser = await puppeteer.launch({
-      args: chromium.args,
-      defaultViewport: chromium.defaultViewport,
-      executablePath,
-      headless: chromium.headless
+  return new Promise((resolve, reject) => {
+    const doc = new PDFDocument({
+      size: "A4",
+      margins: { top: 54, bottom: 58, left: 48, right: 48 },
+      bufferPages: true,
+      info: { Title: title || "پاسخ دستیار هوش مصنوعی", Author: "Telegram AI Bot" }
     });
-    const page = await browser.newPage();
-    const html = markdownToPdfHtml(content);
-    const safeTitle = escapeHtml(title || "پاسخ دستیار هوش مصنوعی");
-    const css = fontCss("400") + "\n" + fontCss("700");
-    await page.setContent(`<!doctype html>
-<html lang="fa" dir="rtl">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<base href="file://${path.dirname(require.resolve("katex/dist/katex.min.css"))}/">
-<style>
-${css}
-@font-face { font-family: VazirmatnFallback; src: local("Arial"); }
-${katexCss}
-* { box-sizing: border-box; }
-html, body { margin: 0; padding: 0; }
-body { direction: rtl; text-align: right; color: #20242b; font-family: Vazirmatn, VazirmatnFallback, sans-serif; font-size: 12pt; line-height: 1.95; }
-main { width: 100%; }
-header { border-bottom: 2px solid #d9e1ea; padding: 0 0 12px; margin-bottom: 24px; }
-h1 { font-size: 19pt; margin: 0; color: #172b4d; }
-h1,h2,h3,h4 { direction: rtl; page-break-after: avoid; line-height: 1.6; }
-h2 { font-size: 16pt; color: #24466b; border-bottom: 1px solid #e5eaf0; padding-bottom: 5px; margin-top: 24px; }
-h3 { font-size: 14pt; color: #315b80; margin-top: 20px; }
-p { margin: 8px 0 12px; orphans: 3; widows: 3; }
-ul,ol { padding-right: 26px; padding-left: 0; }
-li { margin: 4px 0; }
-blockquote { border-right: 3px solid #7894b2; margin: 14px 0; padding: 8px 14px; background: #f4f7fa; color: #445; }
-pre { direction: ltr; text-align: left; white-space: pre-wrap; word-break: break-word; background: #f3f5f7; border: 1px solid #e1e5e9; border-radius: 6px; padding: 12px; font: 9pt/1.6 Consolas, monospace; }
-code { direction: ltr; unicode-bidi: plaintext; background: #f1f3f5; border-radius: 3px; padding: 1px 4px; font-family: Consolas, monospace; font-size: 9.5pt; }
-pre code { background: transparent; padding: 0; }
-table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 10pt; }
-th,td { border: 1px solid #d8dee6; padding: 7px 9px; vertical-align: top; }
-th { background: #edf2f7; font-weight: 700; }
-a { color: #245b91; text-decoration: none; }
-hr { border: 0; border-top: 1px solid #dfe4ea; margin: 20px 0; }
-img { max-width: 100%; }
-.math-block { direction: ltr; text-align: center; margin: 14px 0; overflow-wrap: anywhere; }
-.katex { font-size: 1.05em; }
-footer { color: #87909b; font-size: 9pt; border-top: 1px solid #e2e6eb; padding-top: 8px; margin-top: 28px; }
-</style>
-</head>
-<body>
-<main><header><h1>${safeTitle}</h1></header>${html}<footer>تهیه‌شده توسط دستیار هوش مصنوعی</footer></main>
-</body></html>`, { waitUntil: "networkidle0" });
-    await page.evaluate(() => document.fonts.ready);
-    const pdf = await page.pdf({
-      format: "A4",
-      printBackground: true,
-      displayHeaderFooter: true,
-      margin: { top: "18mm", right: "17mm", bottom: "20mm", left: "17mm" },
-      headerTemplate: "<div></div>",
-      footerTemplate: '<div style="width:100%;font-size:8px;color:#8a929c;text-align:center;font-family:Arial,sans-serif"><span class="pageNumber"></span> / <span class="totalPages"></span></div>'
-    });
-    return Buffer.from(pdf);
-  } finally {
-    if (browser) await browser.close().catch(() => {});
-  }
+    const chunks = [];
+    doc.on("data", chunk => chunks.push(chunk));
+    doc.on("error", reject);
+    doc.on("end", () => resolve(Buffer.concat(chunks)));
+
+    const regularFont = require.resolve("@fontsource/vazirmatn/files/vazirmatn-arabic-400-normal.woff2");
+    const boldFont = require.resolve("@fontsource/vazirmatn/files/vazirmatn-arabic-700-normal.woff2");
+    doc.registerFont("Vazirmatn", regularFont);
+    doc.registerFont("Vazirmatn-Bold", boldFont);
+
+    const right = doc.page.width - doc.page.margins.right;
+    const width = doc.page.width - doc.page.margins.left - doc.page.margins.right;
+    const drawText = (value, options = {}) => {
+      const text = pdfVisualText(plainPdfText(value));
+      if (!text) { doc.moveDown(0.35); return; }
+      doc.text(text, {
+        width,
+        align: options.align || "right",
+        lineGap: options.lineGap === undefined ? 4 : options.lineGap,
+        paragraphGap: options.paragraphGap === undefined ? 4 : options.paragraphGap
+      });
+    };
+
+    doc.font("Vazirmatn-Bold").fontSize(18).fillColor("#203b59");
+    drawText(title || "پاسخ دستیار هوش مصنوعی");
+    doc.moveDown(0.5);
+    doc.strokeColor("#d8e1eb").lineWidth(1)
+      .moveTo(doc.page.margins.left, doc.y)
+      .lineTo(right, doc.y).stroke();
+    doc.moveDown(1);
+
+    const tokens = marked.lexer(String(content || "پاسخی دریافت نشد."));
+    for (const token of tokens) {
+      if (token.type === "heading") {
+        doc.moveDown(0.55);
+        doc.font("Vazirmatn-Bold").fontSize(token.depth === 1 ? 16 : token.depth === 2 ? 14 : 12).fillColor("#244d73");
+        drawText(token.text);
+        doc.moveDown(0.2);
+      } else if (token.type === "paragraph") {
+        doc.font("Vazirmatn").fontSize(11).fillColor("#20242b");
+        drawText(token.text);
+        doc.moveDown(0.45);
+      } else if (token.type === "blockquote") {
+        doc.font("Vazirmatn").fontSize(10.5).fillColor("#536579");
+        drawText(token.text);
+        doc.moveDown(0.45);
+      } else if (token.type === "list") {
+        for (let n = 0; n < token.items.length; n++) {
+          doc.font("Vazirmatn").fontSize(11).fillColor("#20242b");
+          drawText((token.ordered ? (n + 1) + ". " : "• ") + token.items[n].text);
+          doc.moveDown(0.15);
+        }
+        doc.moveDown(0.35);
+      } else if (token.type === "code") {
+        doc.font("Courier").fontSize(8.5).fillColor("#26384a");
+        doc.text(String(token.text || ""), { width, align: "left", lineGap: 2 });
+        doc.moveDown(0.6);
+      } else if (token.type === "table") {
+        doc.font("Vazirmatn-Bold").fontSize(9.5).fillColor("#244d73");
+        drawText(token.header.map(c => c.text).join("   |   "));
+        doc.font("Vazirmatn").fontSize(9).fillColor("#20242b");
+        for (const row of token.rows) drawText(row.map(c => c.text).join("   |   "));
+        doc.moveDown(0.5);
+      } else if (token.type === "hr") {
+        doc.moveDown(0.3);
+        doc.strokeColor("#d8e1eb").moveTo(doc.page.margins.left, doc.y).lineTo(right, doc.y).stroke();
+        doc.moveDown(0.5);
+      } else if (token.type === "space") {
+        doc.moveDown(0.3);
+      }
+    }
+
+    const range = doc.bufferedPageRange();
+    for (let page = range.start; page < range.start + range.count; page++) {
+      doc.switchToPage(page);
+      doc.font("Vazirmatn").fontSize(8).fillColor("#8994a1")
+        .text("صفحه " + (page + 1), doc.page.margins.left, doc.page.height - 34, { width, align: "center" });
+    }
+    doc.end();
+  });
 }
 
 
