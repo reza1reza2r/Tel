@@ -460,7 +460,7 @@ function markdownToPdfHtml(content) {
     level: "inline",
     start(src) { const i = src.indexOf("$"); return i >= 0 ? i : undefined; },
     tokenizer(src) {
-      const match = /^\\$([^$\\n]+)\\$/.exec(src);
+      const match = /^\$([^$\n]+)\$/.exec(src);
       if (match) return { type: "mathInline", raw: match[0], text: match[1] };
     },
     renderer(token) {
