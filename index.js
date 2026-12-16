@@ -447,7 +447,7 @@ function markdownToPdfHtml(content) {
     level: "block",
     start(src) { const i = src.indexOf("$$"); return i >= 0 ? i : undefined; },
     tokenizer(src) {
-      const match = /^\\$\\$\\s*\\n?([\\s\\S]+?)\\n?\\$\\$(?:\\n|$)/.exec(src);
+      const match = /^\$\$\s*\n?([\s\S]+?)\n?\$\$(?:\n|$)/.exec(src);
       if (match) return { type: "mathBlock", raw: match[0], text: match[1].trim() };
     },
     renderer(token) {
@@ -477,7 +477,7 @@ function fontCss(weight) {
   try {
     const cssPath = require.resolve("@fontsource/vazirmatn/" + weight + ".css");
     const folder = path.dirname(cssPath);
-    return fs.readFileSync(cssPath, "utf8").replace(/url\\((['"]?)([^)'"]+)\\1\\)/g, (_, quote, url) => {
+    return fs.readFileSync(cssPath, "utf8").replace(/url\((['"]?)([^)'"]+)\1\)/g, (_, quote, url) => {
       const absolute = path.resolve(folder, url);
       return 'url("' + require("url").pathToFileURL(absolute).href + '")';
     });
@@ -497,7 +497,7 @@ async function createPdf(content, title) {
     const page = await browser.newPage();
     const html = markdownToPdfHtml(content);
     const safeTitle = escapeHtml(title || "پاسخ دستیار هوش مصنوعی");
-    const css = fontCss("400") + "\\n" + fontCss("700");
+    const css = fontCss("400") + "\n" + fontCss("700");
     await page.setContent(`<!doctype html>
 <html lang="fa" dir="rtl">
 <head>
