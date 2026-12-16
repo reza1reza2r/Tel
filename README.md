@@ -1,6 +1,6 @@
 # Telegram AI Bot
 
-Node.js 20+ Telegram bot with selectable FreeModel and Gonka OpenAI-compatible AI providers.
+Node.js 20+ Telegram bot with selectable FreeModel, Gonka, and 100MillionSeek OpenAI-compatible AI providers.
 
 ## Wispbyte setup
 
@@ -15,8 +15,11 @@ Node.js 20+ Telegram bot with selectable FreeModel and Gonka OpenAI-compatible A
 | `FREEMODEL_BASE_URL` | `https://freemodel.in/v1` |
 | `FREEMODEL_MODEL` | `deepseek-v4.1-flash-1017` or an exact available model ID |
 | `GONKA_API_KEY` | Gonka API key (keep private; required to enable Gonka) |
-| `GONKA_BASE_URL` | `https://gonka-api.org/v1` |
-| `GONKA_MODEL` | `zai-org/GLM-5.3-Flash` or an exact model ID from `/models` |
+| `GONKA_BASE_URL` | `https://hskyauefqcgbvgvxkluj.supabase.co/functions/v1/gonka` |
+| `GONKA_MODEL` | `deepseek-ai/DeepSeek-V4-Flash-0731` or an exact model ID from `/models` |
+| `SEEK_API_KEY` | 100MillionSeek API key (keep private; required to enable it) |
+| `SEEK_BASE_URL` | `https://100milionseek.top/v1` |
+| `SEEK_MODEL` | `deepseek-v4.1-flash-free` or an exact model ID from `/models` |
 | `ADMIN_ID` | `8311162750` |
 | `REQUIRED_CHANNEL_ID` | `@panelreza` (required channel; bot must be an admin there) |
 | `REQUIRED_CHANNEL_URL` | `https://t.me/panelreza` |
@@ -28,9 +31,10 @@ Use Node.js 20 or newer. Restart the service after changing environment variable
 
 ## Features
 
-- Switch between FreeModel and Gonka from the main menu.
+- Switch between FreeModel, Gonka, and 100MillionSeek from the main menu.
 - Loads and caches available model IDs separately for each provider from its `/models` endpoint.
-- Gonka integration uses `https://gonka-api.org/v1`, Bearer authentication, and OpenAI-compatible `/chat/completions` requests.
+- Gonka integration uses the configured Gonka base URL, Bearer authentication, and OpenAI-compatible `/chat/completions` requests.
+- 100MillionSeek integration uses `https://100milionseek.top/v1`, Bearer authentication, and OpenAI-compatible `/chat/completions` requests.
 - Per-user model selection (stored in memory).
 - Text conversations with short in-memory conversation history.
 - Photo analysis using OpenAI-compatible `image_url` input. The selected model must support vision/image input.
