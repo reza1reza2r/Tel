@@ -456,102 +456,45 @@ function plainPdfText(value) {
 }
 
 async function createHtmlDocument(content, title) {
-  const regularPath = require.resolve("vazirmatn/fonts/ttf/Vazirmatn-Regular.ttf");
-  const boldPath = require.resolve("vazirmatn/fonts/ttf/Vazirmatn-Bold.ttf");
-  const regular = fs.readFileSync(regularPath).toString("base64");
-  const bold = fs.readFileSync(boldPath).toString("base64");
-  const safeTitle = String(title || "پاسخ دستیار هوش مصنوعی").replace(/[&<>"']/g, ch => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[ch]));
+  const regular = fs.readFileSync(require.resolve("vazirmatn/fonts/ttf/Vazirmatn-Regular.ttf")).toString("base64");
+  const bold = fs.readFileSync(require.resolve("vazirmatn/fonts/ttf/Vazirmatn-Bold.ttf")).toString("base64");
+  const esc = value => String(value ?? "").replace(/[&<>"']/g, ch => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[ch]));
+  const safeTitle = esc(title || "پاسخ دستیار هوش مصنوعی");
   const rendered = marked.parse(String(content || "پاسخی دریافت نشد."));
-  const html = '<!doctype html><html lang="fa" dir="rtl"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + safeTitle + '</title><style>' +
+  const html = '<!doctype html><html lang="fa" dir="rtl"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#101f35"><title>' + safeTitle + '</title><style>' +
     '@font-face{font-family:Vazirmatn;src:url(data:font/ttf;base64,' + regular + ') format("truetype");font-weight:400}' +
     '@font-face{font-family:Vazirmatn;src:url(data:font/ttf;base64,' + bold + ') format("truetype");font-weight:700}' +
-    '*{box-sizing:border-box}body{margin:0;padding:36px;background:#f3f7fa;color:#243447;font:16px/2 Vazirmatn,sans-serif;direction:rtl;text-align:right}' +
-    'main{max-width:900px;margin:0 auto;background:#fff;padding:38px 44px;border-radius:18px;box-shadow:0 12px 40px #10243a18}' +
-    'header{max-width:900px;margin:0 auto 18px;padding:24px 30px;border-radius:16px;background:linear-gradient(120deg,#10243a,#176b70);color:white}' +
-    '.brand{font:12px Arial,sans-serif;letter-spacing:1px;color:#75e2d0;direction:ltr;text-align:left}h1{font-size:25px;margin:10px 0 0}h2,h3{color:#155b70;margin-top:28px;border-bottom:1px solid #d5e2e8;padding-bottom:8px}' +
-    'p,li,td,th{unicode-bidi:plaintext}blockquote{background:#e8f4f3;border-right:4px solid #20b99f;padding:10px 18px;margin:18px 0}pre{direction:ltr;text-align:left;white-space:pre-wrap;word-break:break-word;background:#eaf0f5;padding:16px;border-radius:10px;overflow-wrap:anywhere}code{font-family:monospace}table{width:100%;border-collapse:collapse;margin:18px 0}td,th{border:1px solid #d5e0e6;padding:9px}th{background:#e2eef2;color:#164b60}a{color:#087f8c}img{max-width:100%;height:auto}' +
-    '@media(max-width:600px){body{padding:12px}main{padding:22px 18px}header{padding:20px}}@media print{body{background:#fff;padding:0}main{box-shadow:none;max-width:none}header{break-after:avoid}}' +
-    '</style></head><body><header><div class="brand">AI DOCUMENT STUDIO</div><h1>' + safeTitle + '</h1></header><main>' + rendered + '</main></body></html>';
+    ':root{color-scheme:light;--ink:#17263d;--muted:#718096;--teal:#16a995;--line:#e4ebf2}*{box-sizing:border-box}html{background:#edf2f7}body{margin:0;padding:42px 22px;background:radial-gradient(circle at 12% 0%,#d8f0ec 0,transparent 30%),linear-gradient(145deg,#eef3f8,#f8fafc);color:var(--ink);font:16px/2 Vazirmatn,sans-serif;direction:rtl;text-align:right}' +
+    '.sheet{max-width:920px;margin:auto}.hero{position:relative;overflow:hidden;padding:38px 42px;border-radius:24px;background:linear-gradient(125deg,#101f35 0%,#174b60 58%,#137d78 100%);color:#fff;box-shadow:0 22px 55px #142b4026}.hero:after{content:"";position:absolute;width:260px;height:260px;border:1px solid #ffffff26;border-radius:50%;left:-85px;top:-135px;box-shadow:0 0 0 28px #ffffff0c,0 0 0 58px #ffffff08}.brand{font:700 11px Arial,sans-serif;letter-spacing:2px;color:#8ce5d8;direction:ltr;text-align:left}.eyebrow{display:inline-block;margin-top:22px;padding:4px 12px;border:1px solid #ffffff35;border-radius:30px;color:#d9f7f1;font-size:11px}h1{position:relative;z-index:1;font-size:29px;line-height:1.7;margin:12px 0 0;color:#fff}.content{margin-top:22px;padding:42px 48px;background:#ffffffed;border:1px solid #ffffff;border-radius:22px;box-shadow:0 18px 48px #24364b12}.content>*:first-child{margin-top:0}h2,h3{color:#145c69;line-height:1.8;margin:30px 0 12px;padding:0 14px 9px 0;border-right:4px solid var(--teal);border-bottom:1px solid var(--line);break-after:avoid}h2{font-size:21px}h3{font-size:17px}p,li,td,th{unicode-bidi:plaintext}p{margin:0 0 17px}ul,ol{padding-right:28px;margin:10px 0 22px}li{padding:3px 0}li::marker{color:var(--teal)}blockquote{margin:22px 0;padding:15px 20px;background:linear-gradient(100deg,#e9f7f5,#f4fbfa);border-right:4px solid var(--teal);border-radius:12px;color:#36566a}pre{direction:ltr;text-align:left;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;background:#111f32;color:#e5f1f7;padding:20px;border-radius:14px;line-height:1.7;font:13px/1.8 ui-monospace,monospace;overflow:auto}code{font-family:ui-monospace,monospace;background:#edf2f7;padding:2px 6px;border-radius:5px}pre code{background:transparent;padding:0}table{width:100%;border-collapse:separate;border-spacing:0;margin:20px 0;border:1px solid var(--line);border-radius:12px;overflow:hidden;font-size:14px}th,td{padding:11px 13px;border-bottom:1px solid var(--line);text-align:right}th{background:#e8f3f4;color:#155568;font-weight:700}tr:last-child td{border-bottom:0}a{color:#087f8c;text-decoration:none;border-bottom:1px solid #9edbd3}hr{border:0;border-top:1px solid var(--line);margin:26px 0}img{max-width:100%;height:auto;border-radius:12px}.footer{display:flex;justify-content:space-between;gap:12px;margin:18px 5px 0;color:#718096;font-size:11px}.footer span:last-child{direction:ltr;font-family:Arial,sans-serif;letter-spacing:1px}' +
+    '@media(max-width:640px){body{padding:16px 10px}.hero{padding:26px 24px;border-radius:18px}.content{padding:25px 21px;border-radius:17px}h1{font-size:23px}.footer{padding:0 8px;flex-wrap:wrap}}@media print{html,body{background:#fff!important;padding:0}.sheet{max-width:none}.hero,.content{box-shadow:none;break-inside:avoid}.content{margin-top:14px;padding:24px 28px}.hero{border-radius:12px}a{color:inherit}}' +
+    '</style></head><body><div class="sheet"><header class="hero"><div class="brand">AI DOCUMENT STUDIO</div><div class="eyebrow">سند هوشمند • نسخه اختصاصی</div><h1>' + safeTitle + '</h1></header><main class="content">' + rendered + '</main><footer class="footer"><span>تهیه‌شده با دستیار هوش مصنوعی</span><span>AI DOCUMENT STUDIO</span></footer></div></body></html>';
   return Buffer.from(html, "utf8");
 }
 
 async function createPdf(content, title) {
   const apiKey = process.env.CLOUDLAYER_API_KEY;
   if (!apiKey) throw new Error("برای ساخت PDF باید متغیر CLOUDLAYER_API_KEY را در Environment Variables تنظیم کنی.");
-
-  const fontPath = require.resolve("vazirmatn/fonts/ttf/Vazirmatn-Regular.ttf");
-  const boldFontPath = require.resolve("vazirmatn/fonts/ttf/Vazirmatn-Bold.ttf");
-  const fontBase64 = fs.readFileSync(fontPath).toString("base64");
-  const boldFontBase64 = fs.readFileSync(boldFontPath).toString("base64");
-  const esc = value => String(value ?? "").replace(/[&<>"']/g, ch => ({
-    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
-  }[ch]));
-
-  const tokens = marked.lexer(String(content || "پاسخی دریافت نشد."));
-  const body = [];
-  for (const token of tokens) {
-    if (token.type === "heading") {
-      const level = Math.min(3, Math.max(1, token.depth || 2));
-      body.push("<h" + level + ' class="section-title">' + esc(plainPdfText(token.text)) + "</h" + level + ">");
-    } else if (token.type === "paragraph" || token.type === "blockquote") {
-      body.push('<p class="' + (token.type === "blockquote" ? "quote" : "paragraph") + '">' + esc(plainPdfText(token.text)) + "</p>");
-    } else if (token.type === "list") {
-      const tag = token.ordered ? "ol" : "ul";
-      body.push("<" + tag + ">" + token.items.map(item => "<li>" + esc(plainPdfText(item.text)) + "</li>").join("") + "</" + tag + ">");
-    } else if (token.type === "code") {
-      body.push("<pre><code>" + esc(token.text || "") + "</code></pre>");
-    } else if (token.type === "table") {
-      const head = token.header.map(cell => "<th>" + esc(plainPdfText(cell.text)) + "</th>").join("");
-      const rows = token.rows.map(row => "<tr>" + row.map(cell => "<td>" + esc(plainPdfText(cell.text)) + "</td>").join("") + "</tr>").join("");
-      body.push("<table><thead><tr>" + head + "</tr></thead><tbody>" + rows + "</tbody></table>");
-    } else if (token.type === "hr") body.push('<hr class="separator">');
-    else if (token.type === "space") body.push('<div class="space"></div>');
-  }
-
-  const safeTitle = esc(plainPdfText(title || "پاسخ دستیار هوش مصنوعی"));
-  const html = '<!doctype html><html lang="fa" dir="rtl"><head><meta charset="UTF-8"><style>' +
-    "@font-face{font-family:Vazirmatn;src:url(data:font/ttf;base64," + fontBase64 + ") format('truetype');font-weight:400}" +
-    "@font-face{font-family:Vazirmatn;src:url(data:font/ttf;base64," + boldFontBase64 + ") format('truetype');font-weight:700}" +
-    "@page{size:A4;margin:18mm 17mm 19mm}*{box-sizing:border-box}" +
-    "body{font-family:Vazirmatn,sans-serif;color:#243447;background:#f3f7fa;font-size:11.5pt;line-height:2;direction:rtl;text-align:right}" +
-    ".top{background:linear-gradient(120deg,#10243a,#176b70);color:#fff;padding:22px 26px;border-radius:15px;margin-bottom:24px}" +
-    ".brand{font-size:9pt;letter-spacing:1px;color:#75e2d0;direction:ltr;text-align:left}" +
-    "h1{font-size:20pt;line-height:1.6;margin:8px 0 0;color:#fff}" +
-    ".section-title{color:#155b70;font-size:15pt;margin:23px 0 9px;padding-bottom:7px;border-bottom:1px solid #d5e2e8;break-after:avoid}" +
-    "h3.section-title{font-size:12pt}.paragraph{margin:0 0 13px;white-space:pre-wrap;unicode-bidi:plaintext}" +
-    "p,li,td,th{unicode-bidi:plaintext}.quote{margin:12px 0;padding:10px 15px;background:#e8f4f3;border-right:3px solid #20b99f;border-radius:7px;color:#425d6c}" +
-    "ul,ol{padding-right:25px;margin:8px 0 16px}li{padding:2px 0}" +
-    "pre{direction:ltr;text-align:left;white-space:pre-wrap;word-break:break-word;background:#eaf0f5;padding:12px;border-radius:8px;font:9pt monospace;margin:12px 0}" +
-    "table{width:100%;border-collapse:collapse;margin:12px 0 18px;font-size:10pt}th{background:#e2eef2;color:#164b60;font-weight:bold}" +
-    "td,th{border:1px solid #d5e0e6;padding:8px;text-align:right}tr{break-inside:avoid}" +
-    ".separator{border:0;border-top:1px solid #d6e1e7;margin:17px 0}.space{height:8px}" +
-    ".footer{margin-top:24px;padding-top:9px;border-top:1px solid #d6e1e7;color:#81909b;font-size:8pt;text-align:center}" +
-    "</style></head><body><header class=\"top\"><div class=\"brand\">AI DOCUMENT STUDIO</div><h1>" + safeTitle +
-    "</h1></header><main>" + body.join("\n") + '</main><footer class="footer">تهیه‌شده توسط دستیار هوش مصنوعی</footer></body></html>';
-
+  const htmlBuffer = await createHtmlDocument(content, title);
   const response = await fetch("https://api.cloudlayer.io/v1/html/pdf", {
     method: "POST",
     headers: { "X-API-Key": apiKey, "Content-Type": "application/json" },
     body: JSON.stringify({
-      html: Buffer.from(html, "utf8").toString("base64"),
+      html: htmlBuffer.toString("base64"),
       format: "a4",
       printBackground: true,
       filename: "AI-Answer.pdf",
-      margin: { top: "18mm", bottom: "19mm", left: "17mm", right: "17mm" },
+      margin: { top: "12mm", bottom: "14mm", left: "14mm", right: "14mm" },
       timeout: 60000,
       waitUntil: "networkidle0"
     }),
     signal: AbortSignal.timeout(75000)
   });
-
   if (!response.ok) {
     const details = await response.text().catch(() => "");
     throw new Error("خطای سرویس ساخت PDF (" + response.status + "): " + details.slice(0, 500));
   }
   const bytes = Buffer.from(await response.arrayBuffer());
-  if (bytes.length < 100 || bytes.subarray(0, 4).toString() !== "%PDF") {
-    throw new Error("سرویس PDF پاسخ معتبر PDF برنگرداند.");
-  }
+  if (bytes.length < 100 || bytes.subarray(0, 4).toString() !== "%PDF") throw new Error("سرویس PDF پاسخ معتبر PDF برنگرداند.");
   return bytes;
 }
 
