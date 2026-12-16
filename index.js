@@ -767,6 +767,8 @@ bot.command("pdf", async ctx => {
   try {
     const pdf = await createPdf(answer, "پاسخ دستیار هوش مصنوعی");
     await ctx.replyWithDocument({ source: pdf, filename: "AI-Answer.pdf" }, { caption: "📄 فایل PDF پاسخ شما" });
+     const htmlFile = await createHtmlDocument(answer, "پاسخ دستیار هوش مصنوعی");
+     await ctx.replyWithDocument({ source: htmlFile, filename: "AI-Answer.html" }, { caption: "🌐 نسخه HTML قابل ویرایش و نمایش در مرورگر" });
   } catch (err) { await ctx.reply("ساخت PDF ناموفق بود: " + (err.message || "خطای نامشخص"), mainKeyboard(ctx)); }
 });
 bot.on("text", async ctx => {
