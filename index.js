@@ -453,42 +453,83 @@ function plainPdfText(value) {
 }
 
 async function createPdf(content, title) {
-  const regularPath = require.resolve("vazirmatn/fonts/ttf/Vazirmatn-Regular.ttf");
-  const blocks = [
-    { type: "text", text: "TELEGRAM AI ASSISTANT", direction: "ltr", fontSize: 9, color: "#1cc4aa", marginBottom: 8 },
-    { type: "text", text: plainPdfText(title || "پاسخ دستیار هوش مصنوعی"), direction: "rtl", fontSize: 19, color: "#112339", marginBottom: 12 },
-    { type: "rule", color: "#1cc4aa", width: 2, marginBottom: 18 }
-  ];
+  const apiKey = process.env.CLOUDLAYER_API_KEY;
+  if (!apiKey) throw new Error("برای ساخت PDF باید متغیر CLOUDLAYER_API_KEY را در Environment Variables تنظیم کنی.");
+
+  const fontPath = require.resolve("vazirmatn/fonts/ttf/Vazirmatn-Regular.ttf");
+  const boldFontPath = require.resolve("vazirmatn/fonts/ttf/Vazirmatn-Bold.ttf");
+  const fontBase64 = fs.readFileSync(fontPath).toString("base64");
+  const boldFontBase64 = fs.readFileSync(boldFontPath).toString("base64");
+  const esc = value => String(value ?? "").replace(/[&<>"']/g, ch => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  }[ch]));
+
   const tokens = marked.lexer(String(content || "پاسخی دریافت نشد."));
+  const body = [];
   for (const token of tokens) {
     if (token.type === "heading") {
-      blocks.push({ type: "text", text: plainPdfText(token.text), direction: "auto", fontSize: token.depth === 1 ? 17 : token.depth === 2 ? 14 : 12, color: "#1c5370", marginBottom: 7 });
-      blocks.push({ type: "rule", color: "#d1dce5", width: 0.7, marginBottom: 10 });
+      const level = Math.min(3, Math.max(1, token.depth || 2));
+      body.push("<h" + level + ' class="section-title">' + esc(plainPdfText(token.text)) + "</h" + level + ">");
     } else if (token.type === "paragraph" || token.type === "blockquote") {
-      blocks.push({ type: "text", text: plainPdfText(token.text), direction: "auto", fontSize: token.type === "blockquote" ? 10 : 11.5, color: token.type === "blockquote" ? "#52697c" : "#253140", marginBottom: 10 });
+      body.push('<p class="' + (token.type === "blockquote" ? "quote" : "paragraph") + '">' + esc(plainPdfText(token.text)) + "</p>");
     } else if (token.type === "list") {
-      blocks.push({ type: "list", ordered: !!token.ordered, direction: "auto", fontSize: 10.5, color: "#253140", marginBottom: 9, items: token.items.map(item => plainPdfText(item.text)) });
+      const tag = token.ordered ? "ol" : "ul";
+      body.push("<" + tag + ">" + token.items.map(item => "<li>" + esc(plainPdfText(item.text)) + "</li>").join("") + "</" + tag + ">");
     } else if (token.type === "code") {
-      blocks.push({ type: "text", text: String(token.text || ""), direction: "ltr", fontSize: 8.5, color: "#26384a", marginBottom: 10 });
+      body.push("<pre><code>" + esc(token.text || "") + "</code></pre>");
     } else if (token.type === "table") {
-      blocks.push({ type: "text", text: plainPdfText(token.header.map(c => c.text).join("   |   ")), direction: "auto", fontSize: 10, color: "#1c5370", marginBottom: 5 });
-      for (const row of token.rows) blocks.push({ type: "text", text: plainPdfText(row.map(c => c.text).join("   |   ")), direction: "auto", fontSize: 9.5, color: "#253140", marginBottom: 4 });
-      blocks.push({ type: "spacer", height: 7 });
-    } else if (token.type === "hr") {
-      blocks.push({ type: "rule", color: "#d1dce5", width: 0.7, marginBottom: 12 });
-    } else if (token.type === "space") {
-      blocks.push({ type: "spacer", height: 5 });
-    }
+      const head = token.header.map(cell => "<th>" + esc(plainPdfText(cell.text)) + "</th>").join("");
+      const rows = token.rows.map(row => "<tr>" + row.map(cell => "<td>" + esc(plainPdfText(cell.text)) + "</td>").join("") + "</tr>").join("");
+      body.push("<table><thead><tr>" + head + "</tr></thead><tbody>" + rows + "</tbody></table>");
+    } else if (token.type === "hr") body.push('<hr class="separator">');
+    else if (token.type === "space") body.push('<div class="space"></div>');
   }
-  const bytes = await createRtlPdf({
-    fonts: { rtl: regularPath, ltr: regularPath },
-    metadata: { title: plainPdfText(title || "پاسخ دستیار هوش مصنوعی"), author: "Telegram AI Assistant", language: "fa" },
-    page: { size: "A4", margins: { top: 48, right: 48, bottom: 52, left: 48 } },
-    defaults: { direction: "auto", fontSize: 11.5, lineHeight: 1.65, color: "#253140" },
-    compress: true,
-    blocks
+
+  const safeTitle = esc(plainPdfText(title || "پاسخ دستیار هوش مصنوعی"));
+  const html = '<!doctype html><html lang="fa" dir="rtl"><head><meta charset="UTF-8"><style>' +
+    "@font-face{font-family:Vazirmatn;src:url(data:font/ttf;base64," + fontBase64 + ") format('truetype');font-weight:400}" +
+    "@font-face{font-family:Vazirmatn;src:url(data:font/ttf;base64," + boldFontBase64 + ") format('truetype');font-weight:700}" +
+    "@page{size:A4;margin:18mm 17mm 19mm}*{box-sizing:border-box}" +
+    "body{font-family:Vazirmatn,sans-serif;color:#243447;background:#f3f7fa;font-size:11.5pt;line-height:2;direction:rtl;text-align:right}" +
+    ".top{background:linear-gradient(120deg,#10243a,#176b70);color:#fff;padding:22px 26px;border-radius:15px;margin-bottom:24px}" +
+    ".brand{font-size:9pt;letter-spacing:1px;color:#75e2d0;direction:ltr;text-align:left}" +
+    "h1{font-size:20pt;line-height:1.6;margin:8px 0 0;color:#fff}" +
+    ".section-title{color:#155b70;font-size:15pt;margin:23px 0 9px;padding-bottom:7px;border-bottom:1px solid #d5e2e8;break-after:avoid}" +
+    "h3.section-title{font-size:12pt}.paragraph{margin:0 0 13px;white-space:pre-wrap;unicode-bidi:plaintext}" +
+    "p,li,td,th{unicode-bidi:plaintext}.quote{margin:12px 0;padding:10px 15px;background:#e8f4f3;border-right:3px solid #20b99f;border-radius:7px;color:#425d6c}" +
+    "ul,ol{padding-right:25px;margin:8px 0 16px}li{padding:2px 0}" +
+    "pre{direction:ltr;text-align:left;white-space:pre-wrap;word-break:break-word;background:#eaf0f5;padding:12px;border-radius:8px;font:9pt monospace;margin:12px 0}" +
+    "table{width:100%;border-collapse:collapse;margin:12px 0 18px;font-size:10pt}th{background:#e2eef2;color:#164b60;font-weight:bold}" +
+    "td,th{border:1px solid #d5e0e6;padding:8px;text-align:right}tr{break-inside:avoid}" +
+    ".separator{border:0;border-top:1px solid #d6e1e7;margin:17px 0}.space{height:8px}" +
+    ".footer{margin-top:24px;padding-top:9px;border-top:1px solid #d6e1e7;color:#81909b;font-size:8pt;text-align:center}" +
+    "</style></head><body><header class=\"top\"><div class=\"brand\">AI DOCUMENT STUDIO</div><h1>" + safeTitle +
+    "</h1></header><main>" + body.join("\n") + '</main><footer class="footer">تهیه‌شده توسط دستیار هوش مصنوعی</footer></body></html>';
+
+  const response = await fetch("https://api.cloudlayer.io/v1/html/pdf", {
+    method: "POST",
+    headers: { "X-API-Key": apiKey, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      html: Buffer.from(html, "utf8").toString("base64"),
+      format: "a4",
+      printBackground: true,
+      filename: "AI-Answer.pdf",
+      margin: { top: "18mm", bottom: "19mm", left: "17mm", right: "17mm" },
+      timeout: 60000,
+      waitUntil: "networkidle0"
+    }),
+    signal: AbortSignal.timeout(75000)
   });
-  return Buffer.from(bytes);
+
+  if (!response.ok) {
+    const details = await response.text().catch(() => "");
+    throw new Error("خطای سرویس ساخت PDF (" + response.status + "): " + details.slice(0, 500));
+  }
+  const bytes = Buffer.from(await response.arrayBuffer());
+  if (bytes.length < 100 || bytes.subarray(0, 4).toString() !== "%PDF") {
+    throw new Error("سرویس PDF پاسخ معتبر PDF برنگرداند.");
+  }
+  return bytes;
 }
 
 async function handleDocument(ctx) {
