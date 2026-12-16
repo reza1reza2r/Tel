@@ -3,7 +3,7 @@ const fs = require("fs");
 const path = require("path");
 const { Telegraf, Markup } = require("telegraf");
 const PDFDocument = require("pdfkit");
-const bidi = require("bidi-shaper");
+const { textBidi } = require("bidi-shaper/pdfkit");
 const { marked } = require("marked");
 const pdfParse = require("pdf-parse");
 const mammoth = require("mammoth");
@@ -446,11 +446,6 @@ function plainPdfText(value) {
     .trim();
 }
 
-function pdfVisualText(value) {
-  try { return bidi.render(String(value || ""), { direction: "auto" }); }
-  catch (_) { return String(value || ""); }
-}
-
 async function createPdf(content, title) {
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({
@@ -472,13 +467,14 @@ async function createPdf(content, title) {
     const right = doc.page.width - doc.page.margins.right;
     const width = doc.page.width - doc.page.margins.left - doc.page.margins.right;
     const drawText = (value, options = {}) => {
-      const text = pdfVisualText(plainPdfText(value));
+      const text = plainPdfText(value);
       if (!text) { doc.moveDown(0.35); return; }
-      doc.text(text, {
+      textBidi(doc, text, {
         width,
         align: options.align || "right",
         lineGap: options.lineGap === undefined ? 4 : options.lineGap,
-        paragraphGap: options.paragraphGap === undefined ? 4 : options.paragraphGap
+        paragraphGap: options.paragraphGap === undefined ? 4 : options.paragraphGap,
+        bidi: { direction: "auto" }
       });
     };
 
@@ -514,7 +510,7 @@ async function createPdf(content, title) {
         doc.moveDown(0.35);
       } else if (token.type === "code") {
         doc.font("Courier").fontSize(8.5).fillColor("#26384a");
-        doc.text(String(token.text || ""), { width, align: "left", lineGap: 2 });
+        textBidi(doc, String(token.text || ""), { width, align: "left", lineGap: 2, bidi: { direction: "auto" } });
         doc.moveDown(0.6);
       } else if (token.type === "table") {
         doc.font("Vazirmatn-Bold").fontSize(9.5).fillColor("#244d73");
@@ -534,8 +530,8 @@ async function createPdf(content, title) {
     const range = doc.bufferedPageRange();
     for (let page = range.start; page < range.start + range.count; page++) {
       doc.switchToPage(page);
-      doc.font("Vazirmatn").fontSize(8).fillColor("#8994a1")
-        .text("صفحه " + (page + 1), doc.page.margins.left, doc.page.height - 34, { width, align: "center" });
+      doc.font("Vazirmatn").fontSize(8).fillColor("#8994a1");
+      textBidi(doc, "صفحه " + (page + 1), doc.page.margins.left, doc.page.height - 34, { width, align: "center", bidi: { direction: "auto" } });
     }
     doc.end();
   });
