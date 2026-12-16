@@ -2,7 +2,8 @@ require("dotenv").config();
 const fs = require("fs");
 const path = require("path");
 const { Telegraf, Markup } = require("telegraf");
-const puppeteer = require("puppeteer");
+const puppeteer = require("puppeteer-core");
+const chromium = require("@sparticuz/chromium");
 const { marked } = require("marked");
 const katex = require("katex");
 const katexCss = fs.readFileSync(require.resolve("katex/dist/katex.min.css"), "utf8");
@@ -490,9 +491,12 @@ function fontCss(weight) {
 async function createPdf(content, title) {
   let browser;
   try {
+    const executablePath = await chromium.executablePath();
     browser = await puppeteer.launch({
-      headless: true,
-      args: ["--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage"]
+      args: chromium.args,
+      defaultViewport: chromium.defaultViewport,
+      executablePath,
+      headless: chromium.headless
     });
     const page = await browser.newPage();
     const html = markdownToPdfHtml(content);
