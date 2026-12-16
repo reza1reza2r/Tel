@@ -2,9 +2,7 @@ require("dotenv").config();
 const fs = require("fs");
 const path = require("path");
 const { Telegraf, Markup } = require("telegraf");
-const { jsPDF } = require("jspdf");
-const { installJsPdfShaper } = require("bidi-shaper/jspdf");
-installJsPdfShaper(jsPDF.API);
+const { createPdf: createRtlPdf } = require("rtl-pdf");
 const { marked } = require("marked");
 const pdfParse = require("pdf-parse");
 const mammoth = require("mammoth");
@@ -439,6 +437,13 @@ function plainPdfText(value) {
     .replace(/_(.*?)_/g, "$1")
     .replace(/~~(.*?)~~/g, "$1")
     .replace(/<[^>]+>/g, "")
+    .replace(/\$\$?/g, "")
+    .replace(/\\frac\{([^{}]+)\}\{([^{}]+)\}/g, "($1)/($2)")
+    .replace(/\\times/g, "×")
+    .replace(/\\cdot/g, "·")
+    .replace(/\\leq/g, "≤")
+    .replace(/\\geq/g, "≥")
+    .replace(/\\Delta/g, "Δ")
     .replace(/&nbsp;/g, " ")
     .replace(/&amp;/g, "&")
     .replace(/&lt;/g, "<")
@@ -448,134 +453,43 @@ function plainPdfText(value) {
 }
 
 async function createPdf(content, title) {
-  const pdf = new jsPDF({ orientation: "portrait", unit: "pt", format: "a4", compress: true });
   const regularPath = require.resolve("vazirmatn/fonts/ttf/Vazirmatn-Regular.ttf");
-  const boldPath = require.resolve("vazirmatn/fonts/ttf/Vazirmatn-Bold.ttf");
-  pdf.addFileToVFS("Vazirmatn-Regular.ttf", fs.readFileSync(regularPath).toString("base64"));
-  pdf.addFileToVFS("Vazirmatn-Bold.ttf", fs.readFileSync(boldPath).toString("base64"));
-  pdf.addFont("Vazirmatn-Regular.ttf", "Vazirmatn", "normal");
-  pdf.addFont("Vazirmatn-Bold.ttf", "Vazirmatn", "bold");
-
-  const pageW = pdf.internal.pageSize.getWidth();
-  const pageH = pdf.internal.pageSize.getHeight();
-  const margin = 48;
-  const contentW = pageW - margin * 2;
-  const bottom = pageH - 58;
-  let y = 0;
-  let pageNo = 1;
-
-  const paintPage = (first = false) => {
-    pdf.setFillColor(246, 249, 252);
-    pdf.rect(0, 0, pageW, pageH, "F");
-    pdf.setFillColor(17, 35, 57);
-    pdf.rect(0, 0, pageW, first ? 118 : 58, "F");
-    pdf.setFillColor(28, 196, 170);
-    pdf.rect(0, first ? 114 : 54, pageW, 4, "F");
-    if (first) {
-      pdf.setFont("Vazirmatn", "normal");
-      pdf.setFontSize(10);
-      pdf.setTextColor(137, 224, 214);
-      pdf.text("TELEGRAM AI ASSISTANT", pageW - margin, 35, { align: "right" });
-      pdf.setFont("Vazirmatn", "bold");
-      pdf.setFontSize(20);
-      pdf.setTextColor(255, 255, 255);
-      pdf.text(plainPdfText(title || "پاسخ دستیار هوش مصنوعی"), pageW - margin, 78, { align: "right", maxWidth: contentW });
-      y = 154;
-    } else {
-      pdf.setFont("Vazirmatn", "bold");
-      pdf.setFontSize(10);
-      pdf.setTextColor(255, 255, 255);
-      pdf.text(plainPdfText(title || "پاسخ دستیار هوش مصنوعی"), pageW - margin, 36, { align: "right", maxWidth: contentW });
-      y = 88;
-    }
-  };
-
-  const addPage = () => {
-    pdf.addPage();
-    pageNo++;
-    paintPage(false);
-  };
-
-  const ensureSpace = (height) => {
-    if (y + height > bottom) addPage();
-  };
-
-  const addText = (value, options = {}) => {
-    const raw = plainPdfText(value);
-    if (!raw) { y += options.gap || 8; return; }
-    const size = options.size || 11;
-    const lineH = options.lineH || size * 1.8;
-    pdf.setFont("Vazirmatn", options.bold ? "bold" : "normal");
-    pdf.setFontSize(size);
-    pdf.setTextColor(...(options.color || [37, 49, 64]));
-    const lines = pdf.splitTextToSize(raw, contentW - (options.indent || 0));
-    ensureSpace(lines.length * lineH + (options.after || 5));
-    for (const line of lines) {
-      pdf.text(line, pageW - margin - (options.indent || 0), y, {
-        align: options.align || "right",
-        maxWidth: contentW - (options.indent || 0)
-      });
-      y += lineH;
-    }
-    y += options.after === undefined ? 5 : options.after;
-  };
-
-  paintPage(true);
+  const blocks = [
+    { type: "text", text: "TELEGRAM AI ASSISTANT", direction: "ltr", fontSize: 9, color: "#1cc4aa", marginBottom: 8 },
+    { type: "text", text: plainPdfText(title || "پاسخ دستیار هوش مصنوعی"), direction: "rtl", fontSize: 19, color: "#112339", marginBottom: 12 },
+    { type: "rule", color: "#1cc4aa", width: 2, marginBottom: 18 }
+  ];
   const tokens = marked.lexer(String(content || "پاسخی دریافت نشد."));
   for (const token of tokens) {
     if (token.type === "heading") {
-      y += 7;
-      addText(token.text, { size: token.depth === 1 ? 16 : token.depth === 2 ? 14 : 12, bold: true, color: [28, 83, 112], after: 7 });
-      pdf.setDrawColor(205, 220, 229);
-      pdf.setLineWidth(0.7);
-      pdf.line(margin, y - 2, pageW - margin, y - 2);
-      y += 7;
+      blocks.push({ type: "text", text: plainPdfText(token.text), direction: "auto", fontSize: token.depth === 1 ? 17 : token.depth === 2 ? 14 : 12, color: "#1c5370", marginBottom: 7 });
+      blocks.push({ type: "rule", color: "#d1dce5", width: 0.7, marginBottom: 10 });
     } else if (token.type === "paragraph" || token.type === "blockquote") {
-      addText(token.text, { size: token.type === "blockquote" ? 10 : 11, color: token.type === "blockquote" ? [82, 105, 124] : [37, 49, 64], after: 9 });
+      blocks.push({ type: "text", text: plainPdfText(token.text), direction: "auto", fontSize: token.type === "blockquote" ? 10 : 11.5, color: token.type === "blockquote" ? "#52697c" : "#253140", marginBottom: 10 });
     } else if (token.type === "list") {
-      for (let n = 0; n < token.items.length; n++) {
-        const marker = token.ordered ? (n + 1) + ". " : "• ";
-        addText(marker + token.items[n].text, { size: 10.5, indent: 8, after: 4 });
-      }
-      y += 5;
+      blocks.push({ type: "list", ordered: !!token.ordered, direction: "auto", fontSize: 10.5, color: "#253140", marginBottom: 9, items: token.items.map(item => plainPdfText(item.text)) });
     } else if (token.type === "code") {
-      const codeLines = String(token.text || "").split("\n");
-      for (const line of codeLines) {
-        ensureSpace(16);
-        pdf.setFillColor(232, 239, 245);
-        pdf.roundedRect(margin, y - 11, contentW, 16, 3, 3, "F");
-        pdf.setFont("courier", "normal");
-        pdf.setFontSize(8);
-        pdf.setTextColor(38, 56, 74);
-        pdf.text(line.slice(0, 110), margin + 8, y, { align: "left" });
-        y += 17;
-      }
-      y += 7;
+      blocks.push({ type: "text", text: String(token.text || ""), direction: "ltr", fontSize: 8.5, color: "#26384a", marginBottom: 10 });
     } else if (token.type === "table") {
-      addText(token.header.map(c => c.text).join("   |   "), { size: 9.5, bold: true, color: [28, 83, 112], after: 5 });
-      for (const row of token.rows) addText(row.map(c => c.text).join("   |   "), { size: 9, after: 4 });
-      y += 8;
+      blocks.push({ type: "text", text: plainPdfText(token.header.map(c => c.text).join("   |   ")), direction: "auto", fontSize: 10, color: "#1c5370", marginBottom: 5 });
+      for (const row of token.rows) blocks.push({ type: "text", text: plainPdfText(row.map(c => c.text).join("   |   ")), direction: "auto", fontSize: 9.5, color: "#253140", marginBottom: 4 });
+      blocks.push({ type: "spacer", height: 7 });
     } else if (token.type === "hr") {
-      ensureSpace(15);
-      pdf.setDrawColor(205, 220, 229);
-      pdf.line(margin, y, pageW - margin, y);
-      y += 15;
+      blocks.push({ type: "rule", color: "#d1dce5", width: 0.7, marginBottom: 12 });
     } else if (token.type === "space") {
-      y += 5;
+      blocks.push({ type: "spacer", height: 5 });
     }
   }
-
-  const totalPages = pdf.getNumberOfPages();
-  for (let p = 1; p <= totalPages; p++) {
-    pdf.setPage(p);
-    pdf.setFont("Vazirmatn", "normal");
-    pdf.setFontSize(8);
-    pdf.setTextColor(125, 139, 153);
-    pdf.text("صفحه " + p + " از " + totalPages, pageW / 2, pageH - 27, { align: "center" });
-  }
-  return Buffer.from(pdf.output("arraybuffer"));
+  const bytes = await createRtlPdf({
+    fonts: { rtl: regularPath, ltr: regularPath },
+    metadata: { title: plainPdfText(title || "پاسخ دستیار هوش مصنوعی"), author: "Telegram AI Assistant", language: "fa" },
+    page: { size: "A4", margins: { top: 48, right: 48, bottom: 52, left: 48 } },
+    defaults: { direction: "auto", fontSize: 11.5, lineHeight: 1.65, color: "#253140" },
+    compress: true,
+    blocks
+  });
+  return Buffer.from(bytes);
 }
-
 
 async function handleDocument(ctx) {
   const id = String(ctx.from.id);
