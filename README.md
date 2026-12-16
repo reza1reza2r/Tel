@@ -58,3 +58,8 @@ Use Node.js 20 or newer. Restart the service after changing environment variable
 ## Notes
 
 Conversation history, selected models and blocked-user records are held in RAM. They reset when the process restarts. Telegram reply keyboards support buttons but not custom CSS, blur or true transparent glass effects. Image analysis depends on the selected provider/model supporting vision and accepting image URLs in chat completions. Gonka API usage is billed according to the provider's current balance and pricing. This integration provides chat and image analysis, not video or image generation.
+
+
+## PDF generation
+
+PDF files are rendered through the hosted Cloudlayer API (no local Chromium/Puppeteer process). Set `CLOUDLAYER_API_KEY` in your hosting environment variables. The bot sends HTML with embedded Vazirmatn fonts to `https://api.cloudlayer.io/v1/html/pdf` and receives the PDF binary.
