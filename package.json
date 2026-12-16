@@ -16,8 +16,7 @@
     "pdf-parse": "^1.1.1",
     "mammoth": "^1.9.0",
     "marked": "^15.0.7",
-    "bidi-shaper": "^0.1.2",
     "vazirmatn": "^33.0.3",
-    "jspdf": "^4.0.0"
+    "rtl-pdf": "^0.2.0"
   }
 }
