@@ -229,15 +229,35 @@ async function fetchModels(force, provider) {
 }
 async function askModel(messages, model, provider) {
   const p = provider || "freemodel";
+  const requestBody = {
+    model: model || (p === "gonka" ? GONKA_DEFAULT_MODEL : DEFAULT_MODEL),
+    messages: [{ role: "system", content: SYSTEM_PROMPT }].concat(messages),
+    max_tokens: p === "gonka" ? Math.max(256, Math.min(MAX_OUTPUT_TOKENS, 3072)) : MAX_OUTPUT_TOKENS
+  };
+  // Gonka reasoning models can spend the whole output budget on hidden thinking.
+  // Disable that budget so the bot receives a normal user-facing answer.
+  if (p === "gonka") {
+    requestBody.thinking = { type: "disabled" };
+    requestBody.thinking_token_budget = 0;
+  }
   const data = await apiRequest("/chat/completions", {
     method: "POST",
-    body: JSON.stringify({ model: model || (p === "gonka" ? GONKA_DEFAULT_MODEL : DEFAULT_MODEL),
-      messages: [{ role: "system", content: SYSTEM_PROMPT }].concat(messages), max_tokens: MAX_OUTPUT_TOKENS })
+    body: JSON.stringify(requestBody)
   }, p);
-  const content = data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
-  if (typeof content === "string") return content;
-  if (Array.isArray(content)) return content.map(x => x.text || "").join("");
-  return "پاسخی از مدل دریافت نشد.";
+  const choice = data.choices && data.choices[0];
+  const message = choice && choice.message;
+  const content = message && message.content;
+  if (typeof content === "string" && content.trim()) return content.trim();
+  if (Array.isArray(content)) {
+    const textContent = content.map(x => typeof x === "string" ? x : (x.text || "")).join("").trim();
+    if (textContent) return textContent;
+  }
+  if (typeof choice?.text === "string" && choice.text.trim()) return choice.text.trim();
+  const err = new Error("مدل پاسخ متنی قابل نمایش برنگرداند. مدل انتخاب‌شده را از بخش «مدل‌ها» تغییر بده و دوباره امتحان کن." +
+    (choice?.finish_reason ? " (finish_reason: " + choice.finish_reason + ")" : "") +
+    (data.id ? " (request: " + data.id + ")" : ""));
+  err.status = 502;
+  throw err;
 }
 
 function errorText(err) {
