@@ -503,6 +503,7 @@ async function createPdf(content, title) {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<base href="file://${path.dirname(require.resolve("katex/dist/katex.min.css"))}/">
 <style>
 ${css}
 @font-face { font-family: VazirmatnFallback; src: local("Arial"); }
