@@ -2,7 +2,6 @@ require("dotenv").config();
 const fs = require("fs");
 const path = require("path");
 const { Telegraf, Markup } = require("telegraf");
-const { createPdf: createRtlPdf } = require("rtl-pdf");
 const { marked } = require("marked");
 const pdfParse = require("pdf-parse");
 const mammoth = require("mammoth");
