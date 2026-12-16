@@ -27,7 +27,7 @@ Node.js 20+ Telegram bot with selectable FreeModel, Gonka, and 100MillionSeek Op
 | `MAX_OUTPUT_TOKENS` | `1200` (optional) |
 | `SYSTEM_PROMPT` | Optional assistant instructions |
 
-Use Node.js 20 or newer. Restart the service after changing environment variables or updating the repository. Add the bot as an administrator in `@panelreza` so Telegram allows it to verify members.
+Use Node.js 20 or newer. Restart the service after changing environment variables or updating the repository. The host must allow Puppeteer's Chromium binary to run; the PDF renderer launches it with sandbox disabled for container compatibility. Add the bot as an administrator in `@panelreza` so Telegram allows it to verify members.
 
 ## Features
 
@@ -37,6 +37,7 @@ Use Node.js 20 or newer. Restart the service after changing environment variable
 - 100MillionSeek integration uses `https://100milionseek.top/v1`, Bearer authentication, and OpenAI-compatible `/chat/completions` requests.
 - Per-user model selection (stored in memory).
 - Text conversations with short in-memory conversation history.
+- PDF export uses Chromium for correct Persian/RTL shaping, Vazirmatn typography, Markdown formatting, and KaTeX math rendering. Puppeteer downloads its compatible Chrome during `npm install`.
 - Photo analysis using OpenAI-compatible `image_url` input. The selected model must support vision/image input.
 - Admin panel with API test, model list and usage counters.
 - Mandatory membership check for `@panelreza` before bot features are used, with join and re-check buttons.
