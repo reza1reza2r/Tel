@@ -16,7 +16,6 @@
     "pdf-parse": "^1.1.1",
     "mammoth": "^1.9.0",
     "marked": "^15.0.7",
-    "vazirmatn": "^33.0.3",
-    "rtl-pdf": "^0.2.0"
+    "vazirmatn": "^33.0.3"
   }
 }
