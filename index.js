@@ -347,6 +347,8 @@ async function handleText(ctx, text) {
     try {
       const pdf = await createPdf(answer, "پاسخ دستیار هوش مصنوعی");
       await ctx.replyWithDocument({ source: pdf, filename: "AI-Answer.pdf" }, { caption: "📄 فایل PDF پاسخ شما" });
+      const htmlFile = await createHtmlDocument(answer, "پاسخ دستیار هوش مصنوعی");
+      await ctx.replyWithDocument({ source: htmlFile, filename: "AI-Answer.html" }, { caption: "🌐 نسخه HTML قابل ویرایش و نمایش در مرورگر" });
     } catch (err) {
       console.error("PDF export error:", err.message || err);
       await ctx.reply("ساخت PDF ناموفق بود: " + (err.message || "خطای نامشخص"), mainKeyboard(ctx));
@@ -415,6 +417,8 @@ async function handleText(ctx, text) {
       try {
         const pdf = await createPdf(answer, "پاسخ دستیار هوش مصنوعی");
         await ctx.replyWithDocument({ source: pdf, filename: "AI-Answer.pdf" }, { caption: "📄 فایل PDF پاسخ شما" });
+         const htmlFile = await createHtmlDocument(answer, "پاسخ دستیار هوش مصنوعی");
+         await ctx.replyWithDocument({ source: htmlFile, filename: "AI-Answer.html" }, { caption: "🌐 نسخه HTML قابل ویرایش و نمایش در مرورگر" });
       } catch (pdfErr) {
         console.error("PDF creation error:", pdfErr.stack || pdfErr);
         await ctx.reply("پاسخ دریافت شد، اما ساخت PDF با خطا روبه‌رو شد: " + (pdfErr.message || "خطای نامشخص"), mainKeyboard(ctx));
@@ -449,6 +453,26 @@ function plainPdfText(value) {
     .replace(/&gt;/g, ">")
     .replace(/&quot;/g, '"')
     .trim();
+}
+
+async function createHtmlDocument(content, title) {
+  const regularPath = require.resolve("vazirmatn/fonts/ttf/Vazirmatn-Regular.ttf");
+  const boldPath = require.resolve("vazirmatn/fonts/ttf/Vazirmatn-Bold.ttf");
+  const regular = fs.readFileSync(regularPath).toString("base64");
+  const bold = fs.readFileSync(boldPath).toString("base64");
+  const safeTitle = String(title || "پاسخ دستیار هوش مصنوعی").replace(/[&<>"']/g, ch => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[ch]));
+  const rendered = marked.parse(String(content || "پاسخی دریافت نشد."));
+  const html = '<!doctype html><html lang="fa" dir="rtl"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + safeTitle + '</title><style>' +
+    '@font-face{font-family:Vazirmatn;src:url(data:font/ttf;base64,' + regular + ') format("truetype");font-weight:400}' +
+    '@font-face{font-family:Vazirmatn;src:url(data:font/ttf;base64,' + bold + ') format("truetype");font-weight:700}' +
+    '*{box-sizing:border-box}body{margin:0;padding:36px;background:#f3f7fa;color:#243447;font:16px/2 Vazirmatn,sans-serif;direction:rtl;text-align:right}' +
+    'main{max-width:900px;margin:0 auto;background:#fff;padding:38px 44px;border-radius:18px;box-shadow:0 12px 40px #10243a18}' +
+    'header{max-width:900px;margin:0 auto 18px;padding:24px 30px;border-radius:16px;background:linear-gradient(120deg,#10243a,#176b70);color:white}' +
+    '.brand{font:12px Arial,sans-serif;letter-spacing:1px;color:#75e2d0;direction:ltr;text-align:left}h1{font-size:25px;margin:10px 0 0}h2,h3{color:#155b70;margin-top:28px;border-bottom:1px solid #d5e2e8;padding-bottom:8px}' +
+    'p,li,td,th{unicode-bidi:plaintext}blockquote{background:#e8f4f3;border-right:4px solid #20b99f;padding:10px 18px;margin:18px 0}pre{direction:ltr;text-align:left;white-space:pre-wrap;word-break:break-word;background:#eaf0f5;padding:16px;border-radius:10px;overflow-wrap:anywhere}code{font-family:monospace}table{width:100%;border-collapse:collapse;margin:18px 0}td,th{border:1px solid #d5e0e6;padding:9px}th{background:#e2eef2;color:#164b60}a{color:#087f8c}img{max-width:100%;height:auto}' +
+    '@media(max-width:600px){body{padding:12px}main{padding:22px 18px}header{padding:20px}}@media print{body{background:#fff;padding:0}main{box-shadow:none;max-width:none}header{break-after:avoid}}' +
+    '</style></head><body><header><div class="brand">AI DOCUMENT STUDIO</div><h1>' + safeTitle + '</h1></header><main>' + rendered + '</main></body></html>';
+  return Buffer.from(html, "utf8");
 }
 
 async function createPdf(content, title) {
@@ -566,6 +590,8 @@ async function handleDocument(ctx) {
     await replyLong(ctx, answer);
     const pdf = await createPdf(answer, "تحلیل فایل " + name);
     await ctx.replyWithDocument({ source: pdf, filename: "AI-Analysis.pdf" }, { caption: "📄 نسخه PDF تحلیل فایل" });
+     const htmlFile = await createHtmlDocument(answer, "تحلیل فایل " + name);
+     await ctx.replyWithDocument({ source: htmlFile, filename: "AI-Analysis.html" }, { caption: "🌐 نسخه HTML تحلیل فایل" });
   } catch (err) {
     console.error("Document analysis error:", err.stack || err);
     await ctx.reply("❌ پردازش فایل انجام نشد.\n" + (err.status ? errorText(err) : (err.message || "خطای نامشخص")), mainKeyboard(ctx));
