@@ -21,6 +21,9 @@ const API_KEY = process.env.FREEMODEL_API_KEY.trim();
 const GONKA_API_KEY = (process.env.GONKA_API_KEY || "").trim();
 const GONKA_BASE_URL = (process.env.GONKA_BASE_URL || "https://hskyauefqcgbvgvxkluj.supabase.co/functions/v1/gonka").replace(/\/+$/, "");
 const GONKA_DEFAULT_MODEL = process.env.GONKA_MODEL || "deepseek-ai/DeepSeek-V4-Flash-0731";
+const SEEK_API_KEY = (process.env.SEEK_API_KEY || "").trim();
+const SEEK_BASE_URL = (process.env.SEEK_BASE_URL || "https://100milionseek.top/v1").replace(/\/+$/, "");
+const SEEK_DEFAULT_MODEL = process.env.SEEK_MODEL || "deepseek-v4.1-flash-free";
 const DEFAULT_MODEL = process.env.FREEMODEL_MODEL || "deepseek-v4.1-flash-1017";
 const MAX_HISTORY = Math.max(4, Number(process.env.MAX_HISTORY_MESSAGES || 20));
 const MAX_OUTPUT_TOKENS = Math.max(100, Number(process.env.MAX_OUTPUT_TOKENS || 1200));
@@ -61,7 +64,8 @@ const MENU = {
   userBack: "↩️ بازگشت به مدیریت",
   exportPdf: "📄 دریافت پاسخ به صورت PDF",
   gonka: "🌐 استفاده از Gonka",
-  freeModel: "🔄 بازگشت به FreeModel"
+  freeModel: "🔄 بازگشت به FreeModel",
+  seek: "⚡ استفاده از 100MillionSeek"
 };
 function isAdmin(ctx) { return String(ctx.from && ctx.from.id || "") === ADMIN_ID; }
 async function checkRequiredChannelMembership(ctx, userId) {
@@ -149,7 +153,7 @@ async function showUsers(ctx) {
 function getProvider(id) { return userProviders.get(String(id)) || "freemodel"; }
 function getModel(id, provider) {
   const p = provider || getProvider(id);
-  return userModels.get(String(id) + ":" + p) || (p === "gonka" ? GONKA_DEFAULT_MODEL : DEFAULT_MODEL);
+  return userModels.get(String(id) + ":" + p) || (p === "gonka" ? GONKA_DEFAULT_MODEL : (p === "seek" ? SEEK_DEFAULT_MODEL : DEFAULT_MODEL));
 }
 function getHistory(id) {
   if (!conversations.has(id)) conversations.set(id, []);
@@ -164,7 +168,8 @@ function mainKeyboard(ctx) {
     [MENU.models, MENU.fresh],
     [MENU.stats, MENU.help],
     [MENU.exportPdf],
-    [MENU.gonka, MENU.freeModel]
+    [MENU.gonka, MENU.seek],
+    [MENU.freeModel]
   ];
   if (isAdmin(ctx)) rows.push([MENU.admin]);
   return Markup.keyboard(rows).resize().persistent();
@@ -204,6 +209,7 @@ function errorInfo(body, status) {
 }
 function providerConfig(provider) {
   if (provider === "gonka") return { baseUrl: GONKA_BASE_URL, apiKey: GONKA_API_KEY, label: "Gonka" };
+  if (provider === "seek") return { baseUrl: SEEK_BASE_URL, apiKey: SEEK_API_KEY, label: "100MillionSeek" };
   return { baseUrl: BASE_URL, apiKey: API_KEY, label: "FreeModel" };
 }
 async function apiRequest(path, options, provider) {
@@ -230,7 +236,7 @@ async function fetchModels(force, provider) {
 async function askModel(messages, model, provider) {
   const p = provider || "freemodel";
   const requestBody = {
-    model: model || (p === "gonka" ? GONKA_DEFAULT_MODEL : DEFAULT_MODEL),
+    model: model || (p === "gonka" ? GONKA_DEFAULT_MODEL : (p === "seek" ? SEEK_DEFAULT_MODEL : DEFAULT_MODEL)),
     messages: [{ role: "system", content: SYSTEM_PROMPT }].concat(messages),
     max_tokens: p === "gonka" ? Math.max(256, Math.min(MAX_OUTPUT_TOKENS, 3072)) : MAX_OUTPUT_TOKENS
   };
@@ -285,18 +291,19 @@ async function showModels(ctx, page) {
   const pages = Math.max(1, Math.ceil(modelList.length / MODEL_PAGE_SIZE));
   const p = Math.min(Math.max(0, page), pages - 1);
   userStates.set(String(ctx.from.id), { mode: "select-model", page: p });
-  await ctx.reply("🧠 سرویس فعلی: " + (provider === "gonka" ? "Gonka" : "FreeModel") + "\nیکی از مدل‌های زیر را انتخاب کن.\nمدل فعلی: " + getModel(ctx.from.id, provider) +
+  await ctx.reply("🧠 سرویس فعلی: " + (provider === "gonka" ? "Gonka" : (provider === "seek" ? "100MillionSeek" : "FreeModel")) + "\nیکی از مدل‌های زیر را انتخاب کن.\nمدل فعلی: " + getModel(ctx.from.id, provider) +
     "\nصفحه " + (p + 1) + " از " + pages, modelKeyboard(p));
 }
 async function handleText(ctx, text) {
   const id = String(ctx.from.id);
   if (blocked.has(id) && !isAdmin(ctx)) return ctx.reply("دسترسی شما به ربات مسدود شده است.", mainKeyboard(ctx));
 
-  if (text === MENU.gonka || text === MENU.freeModel) {
-    const provider = text === MENU.gonka ? "gonka" : "freemodel";
+  if (text === MENU.gonka || text === MENU.seek || text === MENU.freeModel) {
+    const provider = text === MENU.gonka ? "gonka" : (text === MENU.seek ? "seek" : "freemodel");
     if (provider === "gonka" && !GONKA_API_KEY) return ctx.reply("⚠️ ابتدا مقدار GONKA_API_KEY را در Environment Variables هاست قرار بده و ربات را Restart کن.", mainKeyboard(ctx));
+    if (provider === "seek" && !SEEK_API_KEY) return ctx.reply("⚠️ ابتدا مقدار SEEK_API_KEY را در Environment Variables هاست قرار بده و ربات را Restart کن.", mainKeyboard(ctx));
     userProviders.set(id, provider); userStates.delete(id);
-    const name = provider === "gonka" ? "Gonka" : "FreeModel";
+    const name = provider === "gonka" ? "Gonka" : (provider === "seek" ? "100MillionSeek" : "FreeModel");
     try { await fetchModels(false, provider); return ctx.reply("✅ سرویس فعال شد: " + name + "\nمدل پیش‌فرض: " + getModel(id, provider) + "\nاز این به بعد پیام‌ها با همین سرویس پردازش می‌شوند.", mainKeyboard(ctx)); }
     catch (err) { return ctx.reply("سرویس انتخاب شد، اما دریافت فهرست مدل‌ها ناموفق بود.\n" + errorText(err), mainKeyboard(ctx)); }
   }
@@ -523,7 +530,7 @@ async function handlePhoto(ctx) {
 }
 async function runApiTest(ctx) {
   const provider = getProvider(ctx.from.id);
-  const providerName = provider === "gonka" ? "Gonka" : "FreeModel";
+  const providerName = provider === "gonka" ? "Gonka" : (provider === "seek" ? "100MillionSeek" : "FreeModel");
   await ctx.reply("در حال بررسی اتصال " + providerName + "...");
   try {
     const models = await fetchModels(true, provider);
@@ -658,6 +665,7 @@ bot.catch(err => console.error("Telegram bot error:", err.message || err));
   console.log("Starting Telegram AI bot...");
   console.log("FreeModel endpoint: " + BASE_URL);
   console.log("Gonka API configured: " + Boolean(GONKA_API_KEY));
+  console.log("100MillionSeek API configured: " + Boolean(SEEK_API_KEY));
   console.log("Default model: " + DEFAULT_MODEL);
   console.log("API key: [hidden]");
   try {
