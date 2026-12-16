@@ -536,7 +536,7 @@ async function runApiTest(ctx) {
     const models = await fetchModels(true, provider);
     const answer = await askModel([{ role: "user", content: "Reply with exactly: API_OK" }], getModel(ctx.from.id, provider), provider);
     await ctx.reply("✅ اتصال API موفق است.\nتعداد مدل‌ها: " + models.length +
-      "\nمدل پیش‌فرض موجود: " + models.includes(DEFAULT_MODEL) + "\nپاسخ آزمایشی: " + answer, adminKeyboard());
+      "\nمدل پیش‌فرض موجود: " + models.includes(getModel(ctx.from.id, provider)) + "\nپاسخ آزمایشی: " + answer, adminKeyboard());
   } catch (err) {
     console.error("API test failed:", errorText(err));
     await ctx.reply("❌ تست API ناموفق بود:\n" + errorText(err), adminKeyboard());
