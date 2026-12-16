@@ -37,7 +37,7 @@ Use Node.js 20 or newer. Restart the service after changing environment variable
 - 100MillionSeek integration uses `https://100milionseek.top/v1`, Bearer authentication, and OpenAI-compatible `/chat/completions` requests.
 - Per-user model selection (stored in memory).
 - Text conversations with short in-memory conversation history.
-- PDF export uses lightweight PDFKit with embedded Vazirmatn and bidi text reordering; it does not require Chromium or a browser binary.
+- PDF export uses jsPDF with embedded Vazirmatn and bidi-shaper for Persian/Arabic RTL text, mixed English/numbers, and designed page layouts; it does not require Chromium or a browser binary.
 - Photo analysis using OpenAI-compatible `image_url` input. The selected model must support vision/image input.
 - Admin panel with API test, model list and usage counters.
 - Mandatory membership check for `@panelreza` before bot features are used, with join and re-check buttons.
