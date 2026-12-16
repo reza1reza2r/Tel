@@ -464,8 +464,8 @@ async function createPdf(content, title) {
     doc.on("error", reject);
     doc.on("end", () => resolve(Buffer.concat(chunks)));
 
-    const regularFont = require.resolve("@fontsource/vazirmatn/files/vazirmatn-arabic-400-normal.woff2");
-    const boldFont = require.resolve("@fontsource/vazirmatn/files/vazirmatn-arabic-700-normal.woff2");
+    const regularFont = require.resolve("vazirmatn/fonts/ttf/Vazirmatn-Regular.ttf");
+    const boldFont = require.resolve("vazirmatn/fonts/ttf/Vazirmatn-Bold.ttf");
     doc.registerFont("Vazirmatn", regularFont);
     doc.registerFont("Vazirmatn-Bold", boldFont);
 
