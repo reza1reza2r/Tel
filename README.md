@@ -1,6 +1,6 @@
 # Telegram AI Bot
 
-Node.js 20+ Telegram bot with selectable FreeModel, Gonka, and 100MillionSeek OpenAI-compatible AI providers.
+Node.js 20+ Telegram bot with selectable FreeModel, Gonka, 100MillionSeek, and PiRouter OpenAI-compatible AI providers.
 
 ## Wispbyte setup
 
@@ -20,6 +20,9 @@ Node.js 20+ Telegram bot with selectable FreeModel, Gonka, and 100MillionSeek Op
 | `SEEK_API_KEY` | 100MillionSeek API key (keep private; required to enable it) |
 | `SEEK_BASE_URL` | `https://100milionseek.top/v1` |
 | `SEEK_MODEL` | `deepseek-v4.1-flash-free` or an exact model ID from `/models` |
+| `PIROUTER_API_KEY` | PiRouter API key (keep private; required to enable it) |
+| `PIROUTER_BASE_URL` | `https://api.pirouter.ai/v1` |
+| `PIROUTER_MODEL` | `gpt-6.2-sol:free` or an exact model ID from `/models` |
 | `ADMIN_ID` | `8311162750` |
 | `REQUIRED_CHANNEL_ID` | `@panelreza` (required channel; bot must be an admin there) |
 | `REQUIRED_CHANNEL_URL` | `https://t.me/panelreza` |
@@ -31,10 +34,11 @@ Use Node.js 20 or newer. Restart the service after changing environment variable
 
 ## Features
 
-- Switch between FreeModel, Gonka, and 100MillionSeek from the main menu.
+- Switch between FreeModel, Gonka, 100MillionSeek, and PiRouter from the main menu.
 - Loads and caches available model IDs separately for each provider from its `/models` endpoint.
 - Gonka integration uses the configured Gonka base URL, Bearer authentication, and OpenAI-compatible `/chat/completions` requests.
 - 100MillionSeek integration uses `https://100milionseek.top/v1`, Bearer authentication, and OpenAI-compatible `/chat/completions` requests.
+- PiRouter integration uses `https://api.pirouter.ai/v1`, Bearer authentication, and OpenAI-compatible `/models` and `/chat/completions` endpoints.
 - Per-user model selection (stored in memory).
 - Text conversations with short in-memory conversation history.
 - PDF export uses rtl-pdf with PDFKit/fontkit and Vazirmatn for standards-based Persian/Arabic BiDi text, mixed English/numbers, wrapping, and pagination; it does not require Chromium or a browser binary.
